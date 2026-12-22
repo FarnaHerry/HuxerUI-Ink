@@ -1,6 +1,6 @@
-# Lib-Ink
+# HuxerUI-Ink
 
-Ink is a light and dark theme for HuxerUI with paper surfaces, dry-brush edges and cinnabar accents.
+Ink is an independently maintained theme for HuxerUI with light and dark palettes, paper surfaces, dry-brush edges and cinnabar accents.
 It uses the public Huxer Design and drawing APIs from [HuxerUI revision 80d324a7](https://github.com/HuxerUI/HuxerUI/tree/80d324a7a001f5ceff7b87961d4c4a60a6349e5d).
 Older SDKs with the same 0.8.0 version string may lack these APIs.
 
@@ -14,10 +14,11 @@ Both screenshots show the Basics page running on Linux. Select an image to view 
 
 ## Try the gallery
 
-From this directory, run the [preview](examples/preview/src/app.cpp) with mcpp and its Linux toolchain.
+Clone the repository and run the [preview](examples/preview/src/app.cpp) with mcpp and its Linux toolchain.
 
 ```sh
-cd examples/preview
+git clone https://github.com/FarnaHerry/HuxerUI-Ink.git
+cd HuxerUI-Ink/examples/preview
 mcpp run
 ```
 
@@ -33,13 +34,13 @@ English is the fallback language. On Linux, use `LANGUAGE=zh_CN mcpp run` for th
 
 ## Add Ink to an application
 
-For CMake 3.20 and C++20, add the library after creating the HuxerUI application target.
+For CMake 3.20 and C++20, add Ink after creating the HuxerUI application target.
 Adjust the path to your checkout.
 
 ```cmake
 huxerui_use_library(my_app
         TARGET Ink::Ink
-        PATH "${CMAKE_CURRENT_SOURCE_DIR}/../Lib-Ink"
+        PATH "${CMAKE_CURRENT_SOURCE_DIR}/../HuxerUI-Ink"
 )
 ```
 
@@ -48,7 +49,7 @@ Keep any direct framework dependency on the same revision as Ink.
 
 ```toml
 [dependencies]
-Ink = { path = "../Lib-Ink" }
+Ink = { path = "../HuxerUI-Ink" }
 huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "80d324a7a001f5ceff7b87961d4c4a60a6349e5d" }
 ```
 
@@ -127,7 +128,7 @@ return Theme {ink::InkThemeDefinition(tokens), Content()};
 ## CMake builds and tests
 
 Set `HUXERUI_HOME` to a compatible framework source checkout or SDK with the testing component.
-Run these commands from the library root with Ninja installed.
+Run these commands from the repository root with Ninja installed.
 
 ```sh
 cmake -S examples/preview -B build/preview -G Ninja -DHUXERUI_HOME="$HUXERUI_HOME"
