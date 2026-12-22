@@ -1,0 +1,67 @@
+#pragma once
+
+#include <optional>
+
+#include <huxerui/environment.h>
+#include <huxerui/modifier.h>
+#include <huxerui/resource.h>
+#include <huxerui/text.h>
+#include <huxerui/theme.h>
+#include <huxerui/view.h>
+
+namespace ink {
+
+/// Returns paper, ink and cinnabar tokens for the requested appearance.
+huxerui::ThemeSpec InkThemeSpec(huxerui::ThemeBrightness brightness = huxerui::ThemeBrightness::Light);
+
+/// Builds a complete theme from customized tokens. The primary color supplies the brush pigment.
+/// @code
+/// auto tokens = ink::InkThemeSpec();
+/// tokens.typography.body_medium = 16.0F;
+/// return huxerui::Theme {ink::InkThemeDefinition(tokens), Content()};
+/// @endcode
+huxerui::ThemeDefinition InkThemeDefinition(const huxerui::ThemeSpec& tokens);
+
+/// Provides Ink to a subtree. Omit brightness to follow the current window's system preference.
+/// @code
+/// return ink::InkTheme(Content(), huxerui::ThemeBrightness::Dark);
+/// @endcode
+huxerui::View InkTheme(huxerui::View content, std::optional<huxerui::ThemeBrightness> brightness = {});
+
+/// Draws an ink outline in place of the filled surface of a standard Button.
+/// @code
+/// Button("Cancel").With(ink::Outlined{});
+/// @endcode
+struct Outlined {
+  /// Resolves the outline and label against the current theme.
+  void Configure(huxerui::ModifierContext& context) const;
+
+  bool operator==(const Outlined&) const = default;
+};
+
+/// Displays a serif title while leaving the surrounding controls in their inherited UI font.
+/// Named families use the host's fallback if the requested face is unavailable.
+huxerui::View Heading(huxerui::StringVariant text,
+                      huxerui::FontFamily family = huxerui::FontFamily::Named("serif"));
+
+/// Adds a dry-ink outline to a labeled native checkbox. Use OnChanged to accept a proposal.
+huxerui::Checkbox BrushCheckbox(huxerui::StringVariant label, bool checked);
+
+/// Adds a hand-painted ring to a labeled native radio button.
+huxerui::RadioButton BrushRadioButton(huxerui::StringVariant label, bool selected);
+
+/// Adds a stippled wash beneath a labeled native switch and its moving thumb.
+huxerui::Switch BrushSwitch(huxerui::StringVariant label, bool checked);
+
+/// Adds a tapered track and cinnabar thumb to a native slider.
+/// Supply the range here so the brush and the interactive track use the same coordinates.
+/// @code
+/// ink::BrushSlider(size, 8.0F, 48.0F).Step(1.0F).OnChanged([size](float next) { size = next; });
+/// @endcode
+huxerui::Slider BrushSlider(float value, float minimum = 0.0F, float maximum = 1.0F);
+
+/// Displays determinate progress with a dry-brush edge, retaining native progress semantics.
+/// Values are clamped to [0, 1], with NaN treated as zero.
+huxerui::View BrushProgress(float progress);
+
+} // namespace ink

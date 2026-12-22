@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ink Preview
+Exec=example_ink
+Icon=example_ink
+Categories=Utility;
+Terminal=false

@@ -1,0 +1,17 @@
+/.huxerui/
+/dist/
+/build/
+/cmake-build-*/
+/.cache/
+
+/.idea/
+/.vscode/
+/.vs/
+
+.DS_Store
+Thumbs.db
+
+/target/
+/.mcpp/
+/mcpp.lock
+/examples/preview/mcpp.lock
