@@ -4,6 +4,14 @@ Ink is a light and dark theme for HuxerUI with paper surfaces, dry-brush edges a
 It uses the public Huxer Design and drawing APIs from [HuxerUI revision 80d324a7](https://github.com/HuxerUI/HuxerUI/tree/80d324a7a001f5ceff7b87961d4c4a60a6349e5d).
 Older SDKs with the same 0.8.0 version string may lack these APIs.
 
+## Preview
+
+Both screenshots show the Basics page running on Linux. Select an image to view it at full size.
+
+| Light | Dark |
+| :---: | :---: |
+| [![Ink controls on light paper](docs/images/ink-light.png)](docs/images/ink-light.png) | [![Ink controls on dark paper](docs/images/ink-dark.png)](docs/images/ink-dark.png) |
+
 ## Try the gallery
 
 From this directory, run the [preview](examples/preview/src/app.cpp) with mcpp and its Linux toolchain.
@@ -130,3 +138,7 @@ cmake -S . -B build/tests -G Ninja -DHUXERUI_HOME="$HUXERUI_HOME" -DINK_BUILD_TE
 cmake --build build/tests --target ink_tests
 ctest --test-dir build/tests --output-on-failure
 ```
+
+## License
+
+[MIT](LICENSE)
