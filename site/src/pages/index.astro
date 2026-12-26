@@ -1,0 +1,165 @@
+---
+import Landscape from '../components/Landscape.astro';
+import { readFileSync } from 'node:fs';
+
+const root = import.meta.env.BASE_URL;
+const demo = root + 'preview/';
+const github = 'https://github.com/FarnaHerry/HuxerUI-Ink';
+const icons = [
+  ['search','搜索'], ['back','返回'], ['reset','重置'], ['close','关闭'],
+  ['settings','设置'], ['check','对勾'], ['sun','太阳'], ['moon','月亮'],
+  ['brush','毛笔'], ['seal','印章'], ['mountain','山水'], ['bamboo','竹叶'],
+].map(([name, label]) => ({
+  name, label, svg: readFileSync('../resources/images/' + name + '.svg', 'utf8')
+}));
+const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd HuxerUI-Ink\nmcpp run -p example_ink';
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="description" content="墨序 Ink 是一套 HuxerUI 水墨主题。在线试用 C++ 控件与明暗配色，浏览笔触图标，查看 mcpp 和 CMake 接入方式。"/>
+    <link rel="icon" href={demo + 'example_ink.favicon.svg'} type="image/svg+xml"/>
+    <link rel="apple-touch-icon" href={demo + 'example_ink.apple-touch-icon.png'}/>
+    <title>墨序 · Ink — HuxerUI 水墨主题</title>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap" aria-label="主导航">
+        <a class="brand" href={root}><img src={demo + 'example_ink.favicon.svg'} alt="" width="40" height="40"/> 墨序 <span>Ink</span></a>
+        <a href="#preview">预览</a>
+        <a href="#icons">图标</a>
+        <a href="#start">接入</a>
+        <a href={github} lang="en">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <div class="hero">
+        <div class="scene"><Landscape /></div>
+        <div class="wrap">
+          <p class="kicker">HuxerUI Ink</p>
+          <h1>墨序<span>水墨</span></h1>
+          <p class="intro">为 HuxerUI 打造的水墨主题。<br/>在宣纸上试一笔浓淡，给 C++ 界面添一抹朱砂。</p>
+          <div class="links">
+            <a class="primary" href="#preview">在线体验 <span>↓</span></a>
+            <a href="#start">快速接入 <span>→</span></a>
+          </div>
+        </div>
+      </div>
+      <section class="wrap" id="preview">
+        <div class="heading">
+          <h2>在线画室</h2>
+          <a href={demo}>全屏打开 ↗</a>
+        </div>
+        <p>选一种墨色，拖动滑块试试浓淡。切换到控件页，看看同一套配色在按钮、表单和弹窗上的效果。</p>
+        <iframe title="Ink 主题交互示例" src={demo} loading="lazy"></iframe>
+      </section>
+      <section class="wrap" id="icons">
+        <div class="heading">
+          <h2>笔触图标</h2>
+          <a href={github + '/tree/main/resources/images'}>SVG 源文件 ↗</a>
+        </div>
+        <p>点击图标，复制它在 C++ 中的名称。</p>
+        <div class="grid">
+          {icons.map(({name, label, svg}) =>
+            <button data-symbol={'ink::icons::' + name} title={'ink::icons::' + name}>
+              <span aria-hidden="true" set:html={svg}></span>
+              {label}
+              <code>{name}</code>
+            </button>
+          )}
+        </div>
+        <output aria-live="polite"></output>
+      </section>
+      <section id="start" class="wrap">
+        <div class="heading">
+          <h2>快速接入</h2>
+          <a href={github + '#add-ink-to-an-application'}>接入文档 ↗</a>
+        </div>
+        <p>用 mcpp 在本地运行示例。已有 HuxerUI 工程也可以通过 CMake 引入 <code>Ink::Ink</code>。</p>
+        <pre tabindex="0"><code>{command}</code></pre>
+      </section>
+    </main>
+    <footer class="wrap"><span>墨序 · HuxerUI Ink</span><a href={github + '/blob/main/LICENSE'}>MIT License ↗</a></footer>
+    <script>
+      const status = document.querySelector('output')!;
+      let timer: number;
+      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-symbol]')) {
+        button.addEventListener('click', async () => {
+          const name = button.dataset.symbol!;
+          clearTimeout(timer);
+          try {
+            await navigator.clipboard.writeText(name);
+            status.textContent = '已复制 ' + name;
+          } catch {
+            status.textContent = name;
+          }
+          timer = window.setTimeout(() => status.textContent = '', 3000);
+        });
+      }
+    </script>
+  </body>
+</html>
+<style>
+  :global(*) { box-sizing: border-box; }
+  :global(html) { --ink:#202923; --red:#a33623; --rule:#dcdace; --paper:#f7f5ee;
+    --serif:'Songti SC','Noto Serif CJK SC','Source Han Serif SC',serif;
+    background:var(--paper); color:var(--ink); font-family:system-ui,sans-serif; }
+  body,h1,h2,p {margin:0}
+  .wrap {width:min(1160px, 90%); margin-inline:auto}
+  a {color:inherit;text-decoration:none}
+  a:hover, button:hover {color:var(--red)}
+  :focus-visible {outline:2px solid var(--red);outline-offset:4px}
+  nav, .heading, .links, .brand, footer {display:flex;align-items:center}
+  nav {min-height:76px;gap:clamp(1rem,3vw,2.75rem);font-size:.95rem}
+  .brand {gap:9px;margin-right:auto;font:600 1.36rem var(--serif);white-space:nowrap}
+  .brand span {font:italic 1.36rem Georgia,serif}
+  .hero {position:relative;isolation:isolate;overflow:hidden;border-block:1px solid var(--rule)}
+  .hero .wrap {padding-block:clamp(65px,6vw,104px) 84px}
+  .scene {position:absolute;right:0;bottom:0;width:min(71%,1020px);z-index:-1}
+  .kicker {color:var(--red);font:600 .84rem system-ui;letter-spacing:.19em;text-transform:uppercase}
+  h1 {display:flex;align-items:center;gap:.22em;margin:.17em 0 .24em;font:600 clamp(4rem, 3rem + 4vw, 7rem)/1.2 var(--serif);letter-spacing:.08em}
+  h1 span {writing-mode:vertical-rl;color:var(--paper);background:var(--red);font-size:.19em;letter-spacing:.16em;
+    padding:.42em .24em .28em;border:1px solid var(--paper);outline:2px solid var(--red);transform:rotate(3deg)}
+  .intro {font:1.12rem/2 var(--serif);color:#43483f}
+  .links {gap:2rem;margin-top:2rem;font-weight:500}
+  .links span {margin-left:.6em}
+  .primary {padding:.84rem 1.55rem;color:white;background:var(--ink);border-radius:3px}
+  .primary:hover {background:var(--red);color:white}
+  section {padding-top:4rem}
+  .heading, footer {justify-content:space-between;gap:1rem}
+  h2 {font:600 clamp(1.6rem,1.2rem + 1vw,2rem) var(--serif);letter-spacing:.06em}
+  .heading a {color:var(--red);font-size:.94rem}
+  .heading a:hover {text-decoration:underline}
+  section p {margin:.7rem 0 1.6rem;line-height:1.85;color:#565c54}
+  iframe {display:block;width:100%;height:720px;height:clamp(510px,81dvh,800px);border:1px solid #cbcabc;
+    background:#f9f7f1;box-shadow:0 12px 34px #2c2b2110;border-radius:5px}
+  .grid {display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule)}
+  button {display:grid;justify-items:center;gap:.35rem;cursor:pointer;border:none;background:#fcfaf5;
+    padding:1.7rem 0;color:inherit;font:inherit}
+  button :global(svg) {width:2.25rem;height:2.25rem;fill:currentColor;margin-bottom:.4rem}
+  button code {color:#65655f;font-size:.82rem}
+  output:not(:empty) {position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);padding:.8rem 1.3rem;
+    color:white;background:var(--ink);border-radius:4px;white-space:nowrap}
+  pre {margin:0;overflow:auto;padding:1.6rem 2rem;background:#202923;color:#f7f5ee;line-height:1.9}
+  footer {margin-top:5rem;padding:2rem 0;border-top:1px solid var(--rule);font-size:.9rem}
+  @media (max-width:900px) {
+    .scene {width:73%;right:-10%}
+    .grid {grid-template-columns:repeat(4,1fr)}
+  }
+  @media (max-width:720px) {
+    .brand span {display:none}
+    .brand {font-size:1.1rem;gap:4px}
+    .brand img {width:30px;height:30px}
+    nav {min-height:60px;gap:3.6vw;font-size:.83rem}
+    .hero .wrap {padding-block:2.8rem 51vw}
+    .scene {width:106%;right:0;bottom:-4vw}
+    .intro {font-size:1rem}
+    .links {margin-top:1.3rem}
+    section {padding-top:2.5rem}
+    .grid {grid-template-columns:repeat(3,1fr)}
+    iframe {width:100vw;margin-left:-5vw;border-inline:0;border-radius:0}
+    pre {padding:1rem}
+  }
+</style>

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include <huxerui/layout.h>
+#include <huxerui/navigation.h>
 #include <huxerui/paint.h>
 #include <huxerui/presentation.h>
 
@@ -26,12 +27,33 @@ VisualFill MarkFill(Mark mark, Color color, float opacity = 1.0F) {
   return ImageFill{.source = Pigment(mark, color), .opacity = opacity};
 }
 
+AnimationSpec Timing(const MotionScheme& motion, AnimationSpec animation) {
+  if (motion.reduced_motion) return SnapSpec{};
+  return animation;
+}
+
+std::optional<PresentationMotion> Reveal(const MotionScheme& motion, float offset, float scale) {
+  if (motion.reduced_motion) return std::nullopt;
+  return PresentationMotion{
+      .enter = PresentationEffect{TweenSpec{motion.normal, motion.enter}}
+                   .Opacity(0.0F).Offset({0, offset}).Scale(scale),
+      .exit = PresentationEffect{TweenSpec{motion.fast, motion.exit}}
+                  .Opacity(0.0F).Offset({0, offset * 0.5F}).Scale(scale),
+  };
+}
+
+std::optional<ScrimMotion> Scrim(const MotionScheme& motion) {
+  if (motion.reduced_motion) return std::nullopt;
+  return ScrimMotion{TweenSpec{motion.normal, motion.enter}, TweenSpec{motion.fast, motion.exit}};
+}
+
 Indication Feedback(const ThemeSpec& theme, Color pigment) {
+  const auto& motion = theme.motion;
   const auto layer = [&](float opacity) {
     return IndicationLayer{
         .fill = MarkFill(Mark::Wash, pigment, opacity),
-        .enter = TweenSpec{.duration = theme.motion.reduced_motion ? 0.0 : theme.motion.fast},
-        .exit = TweenSpec{.duration = theme.motion.reduced_motion ? 0.0 : theme.motion.normal},
+        .enter = Timing(motion, TweenSpec{motion.fast, motion.enter}),
+        .exit = Timing(motion, TweenSpec{motion.normal, motion.exit}),
     };
   };
   return {.hover = layer(0.09F), .press = layer(0.18F)};
@@ -72,7 +94,7 @@ void SetControls(ThemeDefinition& definition, const ThemeSpec& theme) {
   });
   definition.Set(SegmentedButtonStyle{
       .track_background = wash,
-      .corner_radii = CornerRadii{5.0F},
+      .corner_radii = CornerRadii{theme.shapes.small},
       .track_padding = EdgeInsets::All(3.0F),
       .background = Color::Transparent(),
       .selected_background = MarkFill(Mark::Wash, c.primary),
@@ -82,6 +104,7 @@ void SetControls(ThemeDefinition& definition, const ThemeSpec& theme) {
       .selected_border = Border{Color::Transparent(), 0},
       .indication = feedback,
       .selected_indication = Feedback(theme, c.on_primary),
+      .selection_animation = Timing(theme.motion, theme.motion.responsive),
   });
   definition.Set(TabsStyle{
       .label_style = TextStyle{label, c.on_surface_variant},
@@ -95,6 +118,7 @@ void SetControls(ThemeDefinition& definition, const ThemeSpec& theme) {
       .minimum_item_width = 70.0F,
       .minimum_height = 40.0F,
       .indication = feedback,
+      .indicator_motion = Timing(theme.motion, theme.motion.responsive),
   });
   definition.Set(DividerStyle{Fade(c.on_surface, 0.16F), 1.0F});
 }
@@ -110,6 +134,7 @@ SurfaceStyle Paper(const ThemeSpec& theme) {
 
 void SetLayers(ThemeDefinition& definition, const ThemeSpec& theme) {
   const auto& c = theme.colors;
+  const auto& motion = theme.motion;
   const auto& type = theme.typography;
   const auto label = Font::FromFamily(type.family, type.label_large).WithWeight(type.label_weight);
   const auto body = Font::FromFamily(type.family, type.body_medium);
@@ -139,6 +164,8 @@ void SetLayers(ThemeDefinition& definition, const ThemeSpec& theme) {
       .minimum_action_height = 40.0F,
       .minimum_width = 320.0F,
       .maximum_width = 440.0F,
+      .motion = Reveal(motion, 8.0F, 0.98F),
+      .scrim_motion = Scrim(motion),
   });
   definition.Set(BottomSheetStyle{
       .scrim = c.scrim,
@@ -146,7 +173,14 @@ void SetLayers(ThemeDefinition& definition, const ThemeSpec& theme) {
       .drag_handle = c.secondary,
       .drag_handle_size = {36.0F, 3.0F},
       .drag_handle_padding = EdgeInsets::Symmetric(0.0F, 10.0F),
+      .hidden_opacity = 1.0F,
+      .enter = Timing(motion, motion.gentle),
+      .exit = Timing(motion, TweenSpec{motion.normal, motion.exit}),
+      .settle_motion = Timing(motion, motion.gentle),
+      .scrim_motion = Scrim(motion),
   });
+  const auto popup = Reveal(motion, 0.0F, 0.97F);
+  definition.Set(PopupStyle{.motion = popup});
   definition.Set(MenuStyle{
       .surface = paper,
       .foreground = c.on_surface,
@@ -158,8 +192,11 @@ void SetLayers(ThemeDefinition& definition, const ThemeSpec& theme) {
       .separator_padding = EdgeInsets::Symmetric(8.0F, 3.0F),
       .content_padding = EdgeInsets::All(6.0F),
       .item_corner_radii = CornerRadii{theme.shapes.small},
+      .maximum_height = 320.0F,
+      .motion = popup,
   });
-  definition.Set(ToastStyle{.surface = notice, .text_style = {body, c.inverse_on_surface}});
+  const auto message = Reveal(motion, 10.0F, 1.0F);
+  definition.Set(ToastStyle{.surface = notice, .text_style = {body, c.inverse_on_surface}, .motion = message});
   definition.Set(TooltipStyle{.surface = notice, .text_style = {body, c.inverse_on_surface}});
   definition.Set(SnackBarStyle{
       .surface = notice,
@@ -167,6 +204,7 @@ void SetLayers(ThemeDefinition& definition, const ThemeSpec& theme) {
       .action_text_style = {label, c.on_secondary},
       .action_background = MarkFill(Mark::Wash, c.secondary),
       .action_indication = Feedback(theme, c.on_secondary),
+      .motion = message,
   });
 }
 
@@ -219,15 +257,30 @@ void SetEditors(ThemeDefinition& definition, const ThemeSpec& theme) {
       .error_caret = c.error,
       .composition = c.on_surface,
       .padding = EdgeInsets::Symmetric(14.0F, 9.0F),
+      .label_animation_duration = theme.motion.reduced_motion ? 0.0 : theme.motion.fast,
+      .caret_blink_interval = theme.motion.reduced_motion ? 0.0 : 0.5,
       .validation_error = c.error,
       .validation_text_style = helper,
   };
   definition.Set(std::move(field));
+  definition.Set(SpinBoxStyle{
+      .minimum_height = 42.0F,
+      .button_foreground = c.on_surface_variant,
+      .hovered_button_foreground = c.on_surface,
+      .pressed_button_foreground = c.secondary,
+      .disabled_button_foreground = disabled,
+      .button_hover_background = Fade(c.on_surface, 0.08F),
+      .button_press_background = Fade(c.secondary, 0.14F),
+      .divider = Fade(c.on_surface, 0.18F),
+      .affix_foreground = c.on_surface_variant,
+      .disabled_affix_foreground = disabled,
+  });
   definition.Set(ComboBoxStyle{
       .popup_surface = Paper(theme),
       .foreground = c.on_surface,
       .active_item_background = Fade(c.on_surface, 0.10F),
       .popup_padding = EdgeInsets::All(5.0F),
+      .item_corner_radii = CornerRadii{theme.shapes.small},
       .item_indication = theme.interactions.indication,
   });
   definition.Set(SelectStyle{
@@ -244,6 +297,7 @@ void SetEditors(ThemeDefinition& definition, const ThemeSpec& theme) {
       .popup_padding = EdgeInsets::All(4.0F),
       .minimum_height = 42.0F,
       .corner_radii = CornerRadii{theme.shapes.small},
+      .item_corner_radii = CornerRadii{theme.shapes.small},
       .indication = theme.interactions.indication,
       .item_indication = theme.interactions.indication,
   });
@@ -302,6 +356,7 @@ void SetPickers(ThemeDefinition& definition, const ThemeSpec& theme) {
 
 void SetIndicators(ThemeDefinition& definition, const ThemeSpec& theme) {
   const auto& c = theme.colors;
+  const auto& motion = theme.motion;
   const Color disabled = Fade(c.on_surface, theme.interactions.disabled_opacity);
   const Color track = Fade(c.on_surface, 0.21F);
   definition.Set(CheckboxStyle{
@@ -324,6 +379,7 @@ void SetIndicators(ThemeDefinition& definition, const ThemeSpec& theme) {
       .disabled_unselected_color = disabled,
       .border_width = 1.15F,
       .dot_radius = 5.0F,
+      .animation_duration = motion.reduced_motion ? 0.0 : motion.fast,
   });
   definition.Set(SwitchStyle{
       .width = 46.0F,
@@ -338,6 +394,7 @@ void SetIndicators(ThemeDefinition& definition, const ThemeSpec& theme) {
       .disabled_checked_track = disabled,
       .disabled_unchecked_thumb = c.surface,
       .disabled_checked_thumb = c.surface,
+      .motion = Timing(motion, motion.responsive),
   });
   definition.Set(SliderStyle{
       .track_height = 1.8F,
@@ -360,14 +417,110 @@ void SetIndicators(ThemeDefinition& definition, const ThemeSpec& theme) {
       .pressed_thumb_width = 22.0F,
       .pressed_thumb_height = 22.0F,
       .focus_ring = theme.interactions.focus_ring,
+      .animation_duration = motion.reduced_motion ? 0.0 : motion.fast,
   });
-  definition.Set(ProgressCircleStyle{
+  const ProgressCircleStyle circle{
       .size = 28.0F,
       .track_color = track,
       .indeterminate_track_color = track,
       .indicator_color = c.secondary,
+      .animation_duration = motion.reduced_motion ? 0.0 : 0.9,
+  };
+  definition.Set(circle);
+  definition.Set(RefreshBoxStyle{
+      .indicator = circle,
+      .container_color = c.surface,
+      .settle_motion = TweenSpec{motion.reduced_motion ? 0.0 : motion.normal, motion.enter},
   });
-  definition.Set(ProgressBarStyle{.height = 5.0F, .track_color = track, .indicator = c.primary});
+  definition.Set(ProgressBarStyle{
+      .height = 5.0F,
+      .track_color = track,
+      .indicator = c.primary,
+      .animation_duration = motion.reduced_motion ? 0.0 : 1.2,
+  });
+}
+
+void SetNavigation(ThemeDefinition& definition, const ThemeSpec& theme) {
+  const auto& c = theme.colors;
+  const auto& type = theme.typography;
+  const auto& motion = theme.motion;
+  const auto disabled = Fade(c.on_surface, theme.interactions.disabled_opacity);
+  const auto line = Fade(c.on_surface, 0.16F);
+  const auto label = Font::FromFamily(type.family, type.label_large);
+  const auto paper = MarkFill(Mark::Paper, c.surface);
+  const auto selection = Timing(motion, motion.responsive);
+  definition.Set(TreeViewStyle{
+      .foreground = c.on_surface,
+      .disabled_foreground = disabled,
+      .selected_background = Fade(c.primary, 0.14F),
+      .active_background = Fade(c.on_surface, 0.07F),
+      .focus_indicator = c.secondary,
+      .indent_guide = line,
+      .show_indent_guides = true,
+      .item_extent = 34.0F,
+      .item_spacing = 2.0F,
+      .item_inset = 4.0F,
+      .item_corner_radii = CornerRadii{theme.shapes.small},
+      .disclosure_motion = TweenSpec{motion.reduced_motion ? 0.0 : motion.fast, motion.standard},
+      .indication = theme.interactions.indication,
+  });
+  definition.Set(BreadcrumbStyle{
+      .item_text_style = {label, c.on_surface_variant},
+      .current_text_style = {label.WithWeight(type.label_weight), c.on_surface},
+      .hovered_foreground = c.secondary,
+      .disabled_foreground = disabled,
+      .hover_background = Fade(c.on_surface, 0.08F),
+      .press_background = Fade(c.on_surface, 0.14F),
+      .separator_color = c.secondary,
+      .item_corner_radii = CornerRadii{theme.shapes.small},
+      .indication = theme.interactions.indication,
+  });
+  definition.Set(ScrollBarStyle{
+      .thickness = 5.0F,
+      .fade_in_duration = motion.reduced_motion ? 0.0F : static_cast<float>(motion.fast),
+      .fade_out_duration = motion.reduced_motion ? 0.0F : static_cast<float>(motion.normal),
+      .thumb_color = Fade(c.on_surface, 0.44F),
+  });
+  definition.Set(TopAppBarStyle{
+      .surface = {.background = paper, .border = Border::Bottom(line)},
+      .title_style = {Font::FromFamily(FontFamily::Named("serif"), type.title_large)
+                          .WithWeight(type.title_weight), c.on_surface},
+      .height = 56.0F,
+  });
+  definition.Set(NavigationBarStyle{
+      .surface = {.background = paper, .border = Border::Top(line)},
+      .label_style = {Font::FromFamily(type.family, type.body_small), c.on_surface_variant},
+      .selected_content = c.secondary,
+      .disabled_content = disabled,
+      .indicator = c.secondary_container,
+      .indicator_corner_radius = theme.shapes.small,
+      .sliding_indicator = true,
+      .indication = theme.interactions.indication,
+      .selection_animation = selection,
+  });
+  definition.Set(NavigationPaneStyle{
+      .surface = {.background = paper},
+      .label_style = {label, c.on_surface_variant},
+      .selected_content = c.secondary,
+      .disabled_content = disabled,
+      .indicator = c.secondary_container,
+      .indicator_corner_radius = theme.shapes.small,
+      .indicator_accent_bar = c.secondary,
+      .sliding_indicator = true,
+      .indication = theme.interactions.indication,
+      .selection_animation = selection,
+  });
+  DrawerStyle drawer{
+      .surface = Paper(theme),
+      .scrim = c.scrim,
+      .corner_radius = theme.shapes.small,
+      .motion = std::nullopt,
+  };
+  if (!motion.reduced_motion) {
+    drawer.motion = DrawerMotion{motion.gentle, TweenSpec{motion.normal, motion.exit}, Scrim(motion)};
+  }
+  definition.Set(std::move(drawer));
+  if (motion.reduced_motion) definition.Set(NavigationStyle{});
 }
 
 struct ProgressMark {
@@ -386,11 +539,14 @@ public:
   void Update(ViewNode&, const ProgressMark& mark) {
     if (mark_ != mark) {
       mark_ = mark;
-      InvalidatePaint();
+      InvalidateInterceptedPaint();
     }
   }
 
-  void PaintAboveContent(const ViewNode& node, PaintContext& paint) const override {
+  PaintScope PaintInterceptScope() const noexcept override { return PaintScope::Self; }
+
+  void InterceptPaint(ViewNode& node, PaintInterceptContext& context) const override {
+    auto& paint = context.ReplaceForeground();
     auto bounds = node.Bounds();
     if (bounds.IsEmpty()) {
       return;
@@ -450,13 +606,29 @@ huxerui::ThemeSpec InkThemeSpec(huxerui::ThemeBrightness brightness) {
   return theme;
 }
 
-huxerui::ThemeDefinition InkThemeDefinition(const huxerui::ThemeSpec& tokens) {
+huxerui::ThemeDefinition InkThemeDefinition(const huxerui::ThemeSpec& spec) {
+  auto tokens = spec;
+  // Callers can enable reduced motion after InkThemeSpec has built the feedback layers.
+  if (tokens.motion.reduced_motion) {
+    auto& feedback = tokens.interactions.indication;
+    for (auto* layer : {&feedback.focus, &feedback.hover, &feedback.press}) {
+      if (*layer) {
+        (*layer)->enter = SnapSpec{};
+        (*layer)->exit = SnapSpec{};
+      }
+    }
+    if (feedback.ripple) {
+      feedback.ripple->expansion = SnapSpec{};
+      feedback.ripple->fade_out = SnapSpec{};
+    }
+  }
   auto definition = HuxerThemeDefinition(tokens, {.glass = false});
   SetControls(definition, tokens);
   SetEditors(definition, tokens);
   SetIndicators(definition, tokens);
   SetPickers(definition, tokens);
   SetLayers(definition, tokens);
+  SetNavigation(definition, tokens);
   definition.Set(SurfaceStyle{
       .background = tokens.colors.surface,
       .corner_radii = CornerRadii{tokens.shapes.medium},
@@ -482,7 +654,22 @@ huxerui::View Heading(huxerui::StringVariant text, huxerui::FontFamily family) {
   return Text(text, TextRole::Title).Style({
       Font::FromFamily(family, theme.typography.title_large).WithWeight(theme.typography.title_weight),
       theme.colors.on_surface,
-  });
+  }).LineHeight(LineHeight::Multiple(1.35F));
+}
+
+huxerui::TextSpanStyle SealStyle(const huxerui::ThemeSpec& theme) {
+  return {
+      .font_family = FontFamily::Named("serif"),
+      .font_weight = theme.typography.label_weight,
+      .foreground = theme.colors.on_secondary_container,
+      .background = TextSpanBackground{
+          .color = theme.colors.secondary_container,
+          .border_color = theme.colors.secondary,
+          .border_width = 1.0F,
+          .corner_radius = theme.shapes.extra_small,
+          .outset = EdgeInsets::Symmetric(3.0F, 1.0F),
+      },
+  };
 }
 
 [[huxerui::composable]]
@@ -490,19 +677,11 @@ huxerui::View BrushProgress(float progress) {
   const auto& colors = UseTheme().colors;
   const auto& style = UseEnvironment<ProgressBarStyle>();
   const float fraction = std::isnan(progress) ? 0.0F : std::clamp(progress, 0.0F, 1.0F);
-  // Let ProgressBar own the accessible value, replacing only its two rectangular paint passes.
-  auto transparent = style;
-  transparent.track_color = Color::Transparent();
-  transparent.indicator = Color::Transparent();
-  transparent.height = 19.0F;
-  ThemeDefinition local;
-  local.Set(transparent);
-  return Theme {
-    std::move(local),
-    ProgressBar(fraction).With(ProgressMark{
-        Pigment(Mark::Sweep, colors.primary), Pigment(Mark::Line, style.track_color), fraction,
-    }),
-  };
+  // Keep native range semantics and replace only this bar's foreground drawing.
+  return ProgressBar(fraction).With(
+      Frame{.height = 19.0F},
+      ProgressMark{Pigment(Mark::Sweep, colors.primary), Pigment(Mark::Line, style.track_color), fraction}
+  );
 }
 
 } // namespace ink

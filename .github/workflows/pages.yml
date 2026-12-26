@@ -1,0 +1,56 @@
+name: Ink Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ink-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci --prefix site
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 6.0.13
+      - name: Install the HuxerUI SDK with Web libraries
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=huxerui-sdk-0.9.6-linux-x86_64.tar.gz
+          curl -fLsS --retry 3 "https://github.com/HuxerUI/HuxerUI/releases/download/v0.9.6/$archive" -o "$archive"
+          echo "4e0d1fce65c7492829b25dd7c0dd693354e72329067a33a8957274700956a05a  $archive" | sha256sum --check
+          tar -xzf "$archive"
+          echo "HUXERUI_HOME=$RUNNER_TEMP/${archive%.tar.gz}" >> "$GITHUB_ENV"
+      - name: Build the HUI preview
+        run: |
+          emcmake cmake -S examples/preview -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/web --target example_ink --parallel 3
+      - run: npm run build --prefix site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

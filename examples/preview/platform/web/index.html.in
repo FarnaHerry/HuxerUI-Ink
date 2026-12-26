@@ -14,6 +14,7 @@
       overflow: hidden;
     }
 
+    #loading { position: absolute; inset: 0; display: grid; place-content: center; background: #f9f7f1; color: #262822; font: 1rem serif; }
     #huxerui-root {
       display: block;
       width: 100%;
@@ -23,16 +24,26 @@
 </head>
 <body>
   <div id="huxerui-root"></div>
+  <div id="loading" role="status">Loading Ink…</div>
   <script type="module">
-    import createHuxerUIApp from "./@HUXERUI_WEB_MODULE_FILE@";
+    const loading = document.getElementById("loading");
+    const chinese = navigator.language.startsWith("zh");
+    if (chinese) loading.textContent = "正在加载墨序…";
+    try {
+      const {default: createHuxerUIApp} = await import("./@HUXERUI_WEB_MODULE_FILE@");
 
-    const module = await createHuxerUIApp({
-      huxeruiStorageKey: "@HUXERUI_WEB_STORAGE_KEY@",
-    });
-    await document.fonts.ready;
-    const session = module.mountHuxerUI("#huxerui-root");
-    if (!session) {
-      throw new Error("HuxerUI Web session could not be mounted");
+      const module = await createHuxerUIApp({
+        huxeruiStorageKey: "@HUXERUI_WEB_STORAGE_KEY@",
+      });
+      await document.fonts.ready;
+      const session = module.mountHuxerUI("#huxerui-root");
+      if (!session) {
+        throw new Error("HuxerUI Web session could not be mounted");
+      }
+      requestAnimationFrame(() => loading.remove());
+    } catch (error) {
+      loading.textContent = chinese ? "加载失败，请刷新页面重试。" : "Ink failed to load. Please reload the page.";
+      console.error(error);
     }
   </script>
 </body>

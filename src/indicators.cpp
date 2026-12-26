@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 #include <huxerui/layout.h>
 #include <huxerui/paint.h>
@@ -14,6 +15,49 @@ namespace {
 using namespace huxerui;
 using ink::detail::Mark;
 using ink::detail::Pigment;
+
+struct Underline {
+  class Extension;
+  Bitmap stroke;
+
+  bool operator==(const Underline&) const = default;
+};
+
+class Underline::Extension final : public NodeExtension {
+public:
+  Extension(ViewNode&, const Underline& value) : stroke_(value.stroke) {}
+
+  void Update(ViewNode&, const Underline& value) {
+    if (stroke_ != value.stroke) {
+      stroke_ = value.stroke;
+      InvalidatePaint(PaintInvalidation::Content);
+    }
+  }
+
+  PaintInvalidation PrepareGeometry(ViewNode& node, TextMeasurer&) override {
+    std::vector<Rect> strokes;
+    if (const auto paragraph = node.TextGeometry()) {
+      for (const auto& line : paragraph->Lines()) {
+        const auto& box = line.bounds;
+        const float height = std::min(5.0F, box.height * 0.2F);
+        const float y = std::min(line.baseline + 1.0F, box.y + box.height - height);
+        const auto stroke = Rect{box.x, y, box.width, height}.Intersection(paragraph->ContentBounds());
+        if (!stroke.IsEmpty()) strokes.push_back(stroke);
+      }
+    }
+    if (strokes == strokes_) return PaintInvalidation::None;
+    strokes_ = std::move(strokes);
+    return PaintInvalidation::Content;
+  }
+
+  void PaintBehindContent(const ViewNode&, PaintContext& paint) const override {
+    for (const auto& stroke : strokes_) paint.DrawImage(stroke_, stroke);
+  }
+
+private:
+  Bitmap stroke_;
+  std::vector<Rect> strokes_;
+};
 
 struct Indicator {
   class Extension;
@@ -82,7 +126,7 @@ struct SliderInk {
   Bitmap line;
   Bitmap dot;
   float inset;
-  float fraction;
+  std::optional<float> fraction;
 
   bool operator==(const SliderInk&) const = default;
 };
@@ -98,8 +142,32 @@ public:
     }
   }
 
+  PaintInvalidation PrepareGeometry(ViewNode& node, TextMeasurer&) override {
+    if (value_.fraction) return PaintInvalidation::None;
+    // RangeSlider mounts a layout inside its scope. Use the final handle positions
+    // so range changes, minimum separation and outer padding are all reflected.
+    if (node.ChildCount() != 1 || node.ChildAt(0).ChildCount() != 2) {
+      if (!range_) return PaintInvalidation::None;
+      range_.reset();
+      return PaintInvalidation::Content;
+    }
+    const auto& layout = node.ChildAt(0);
+    const auto offset = layout.LayoutOffset();
+    const auto center = [offset](const ViewNode& handle) {
+      return offset.x + handle.LayoutOffset().x + handle.Bounds().width / 2;
+    };
+    const RangeGeometry range{
+        {offset.x, offset.y, layout.Bounds().width, layout.Bounds().height},
+        center(layout.ChildAt(0)), center(layout.ChildAt(1)),
+    };
+    if (range_ == range) return PaintInvalidation::None;
+    range_ = range;
+    return PaintInvalidation::Content;
+  }
+
   void PaintBehindContent(const ViewNode& node, PaintContext& paint) const override {
-    const Rect area = node.Bounds();
+    if (!value_.fraction && !range_) return;
+    const Rect area = value_.fraction ? node.Bounds() : range_->bounds;
     if (area.IsEmpty()) {
       return;
     }
@@ -108,27 +176,40 @@ public:
     const float width = area.width - 2 * inset;
     const float mid = area.y + area.height / 2;
     const float height = std::min(area.height, 7.0F);
-    Rect track{area.x + inset, mid - height / 2, width, height};
+    const Rect track{area.x + inset, mid - height / 2, width, height};
+    const float start = value_.fraction ? track.x : range_->start;
+    const float end = value_.fraction ? track.x + width * *value_.fraction : range_->end;
     if (width > 0) {
       paint.DrawImage(value_.line, track, ImageSampling::Linear, alpha * 0.26F);
-      track.width *= value_.fraction;
-      if (track.width > 0) {
-        paint.DrawImage(value_.line, track, ImageSampling::Linear, alpha);
+      if (end > start) {
+        paint.DrawImage(value_.line, {start, track.y, end - start, height}, ImageSampling::Linear, alpha);
       }
     }
     const float radius = std::min(inset, area.height / 2);
     if (radius > 0) {
-      const float x = track.x + track.width;
-      paint.DrawImage(value_.dot, {x - radius, mid - radius, radius * 2, radius * 2}, ImageSampling::Linear, alpha);
+      const auto dot = [&](float x) {
+        paint.DrawImage(value_.dot, {x - radius, mid - radius, radius * 2, radius * 2}, ImageSampling::Linear, alpha);
+      };
+      if (!value_.fraction && start != end) dot(start);
+      dot(end);
     }
   }
 
 private:
+  struct RangeGeometry {
+    Rect bounds;
+    float start;
+    float end;
+
+    bool operator==(const RangeGeometry&) const = default;
+  };
+
   SliderInk value_;
+  std::optional<RangeGeometry> range_;
 };
 
 struct SliderWash {
-  float fraction;
+  std::optional<float> fraction;
 
   void Configure(ModifierContext& context) const {
     const auto& style = context.GetEnvironment<SliderStyle>();
@@ -142,6 +223,10 @@ struct SliderWash {
 };
 
 } // namespace
+
+void BrushUnderline::Configure(huxerui::ModifierContext& context) const {
+  context.Apply(Underline{Pigment(Mark::Line, context.GetEnvironment<ThemeSpec>().colors.secondary)});
+}
 
 huxerui::Checkbox BrushCheckbox(huxerui::StringVariant label, bool checked) {
   const bool centered = label == StringVariant("");
@@ -162,6 +247,10 @@ huxerui::Slider BrushSlider(float value, float minimum, float maximum) {
   auto slider = Slider(value).Range(minimum, maximum);
   const float fraction = (std::clamp(value, minimum, maximum) - minimum) / (maximum - minimum);
   return std::move(slider).With(SliderWash{fraction});
+}
+
+huxerui::RangeSlider BrushRangeSlider(float start, float end) {
+  return RangeSlider(start, end).With(SliderWash{});
 }
 
 } // namespace ink

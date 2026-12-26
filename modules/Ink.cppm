@@ -17,11 +17,15 @@ export namespace ink {
     using ink::BrushCheckbox;
     using ink::BrushProgress;
     using ink::BrushRadioButton;
+    using ink::BrushRangeSlider;
     using ink::BrushSlider;
     using ink::BrushSwitch;
+    using ink::BrushUnderline;
     using ink::Heading;
     using ink::InkTheme;
     using ink::InkThemeDefinition;
     using ink::InkThemeSpec;
     using ink::Outlined;
+    using ink::SealStyle;
+    using ink::icons;
 }

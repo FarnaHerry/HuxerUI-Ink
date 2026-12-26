@@ -25,10 +25,12 @@ huxerui_add_library(ink
             src/ink.cpp
             src/brush.cpp
             src/indicators.cpp
+            src/icons.cpp
         PUBLIC_INCLUDES
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
             "$<INSTALL_INTERFACE:include>"
 )
+huxerui_add_resources(ink ROOT resources NAMESPACE ink)
 add_library(Ink::Ink ALIAS ink)
 
 if (HUXERUI_LIBRARY_GRAPH_ONLY)

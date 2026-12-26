@@ -1,0 +1,57 @@
+---
+// Build the brush contours once. The page needs no animation loop or canvas runtime.
+let seed = 682;
+function grain() {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296 - .5;
+}
+function ridge(points: number[][]) {
+  let y = 0;
+  let d = 'M' + points[0][0] + ' 480';
+  for (let i = 1; i < points.length; ++i) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    for (let x = x0; x < x1; x += 2) {
+      y = y * .83 + grain() * 6;
+      d += 'L' + x + ' ' + Math.round(y0 + (y1 - y0) * (x - x0) / (x1 - x0) + y);
+    }
+  }
+  return d + 'V480Z';
+}
+const paths = [
+  [[0,300],[130,283],[199,305],[315,231],[350,245],[400,196],[424,207],[492,173],[530,210],[589,183],[632,212],[738,118],[815,200],[910,92]],
+  [[0,361],[135,314],[199,319],[283,281],[330,295],[427,228],[479,246],[545,211],[564,225],[682,106],[707,127],[737,92],[869,200],[910,165]],
+  [[0,400],[98,356],[136,361],[191,341],[246,363],[304,368],[326,415],[410,438],[480,480]],
+  [[218,480],[406,414],[453,366],[477,338],[517,330],[564,289],[587,304],[639,238],[683,245],[720,204],[748,211],[883,74],[910,110]],
+];
+---
+<svg viewBox="0 0 900 480" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="wash" x2="0" y2="1">
+      <stop stop-color="currentColor"/>
+      <stop offset=".54" stop-color="currentColor" stop-opacity=".57"/>
+      <stop offset=".88" stop-color="currentColor" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".28" stop-color="white"/>
+    </linearGradient>
+    <mask id="fade"><rect width="900" height="480" fill="url(#edge)"/></mask>
+  </defs>
+  <circle cx="544" cy="120" r="42" fill="#b64730"/>
+  <g mask="url(#fade)">
+    {paths.map((points, i) => <path d={ridge(points)} fill="url(#wash)" opacity={[.21,.46,.54,.94][i]} />)}
+  </g>
+  <g fill="currentColor">
+    <path d="M380 129q10 -2 16 3q5 -9 19 -10q-14 5 -18 15q-7 -7 -17 -8M360 150q8 -2 12 2q4 -7 13 -7q-8 3 -12 11q-5 -5 -13 -6M416 144q7 0 10 2q6 -6 12 -5q-8 3 -11 9q-5 -5 -11 -6"/>
+    <g transform="translate(328 386)">
+      <path d="M-60 -8Q0 2 59 -9L42 3H-42ZM-9 -2L-5 -26Q0 -31 6 -26L13 -21L19 -24L19 -19L6 -14L10 -2ZM-16 -35L0 -45L16 -35Q0 -32 -16 -35"/>
+      <circle cy="-31" r="4"/>
+      <path d="M19 -30V11" stroke="currentColor" stroke-width="2"/>
+      <path d="M-61 11H72L3 13ZM-32 18H38L-10 20ZM-21 25H29L4 27Z" opacity=".38"/>
+    </g>
+  </g>
+</svg>
+<style>
+  svg{display:block;width:100%;height:auto;color:#293b37}
+</style>

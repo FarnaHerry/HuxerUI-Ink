@@ -15,3 +15,8 @@ Thumbs.db
 /.mcpp/
 /mcpp.lock
 /examples/preview/mcpp.lock
+
+/site/node_modules/
+/site/.astro/
+/site/dist/
+/site/public/preview/

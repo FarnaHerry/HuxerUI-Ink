@@ -1,7 +1,17 @@
+#ifdef INK_PREVIEW_MODULES
+import Ink;
+#else
 #include <huxerui/huxerui.h>
 #include <ink/ink.h>
+#endif
 
 #include <app_resources.h>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+#include "landscape.h"
 
 #include <chrono>
 #include <cmath>
@@ -12,9 +22,23 @@
 
 using namespace huxerui;
 
+#if defined(_WIN32)
+void SetPreviewIcon(const WindowHandle& window);
+#endif
+
 namespace {
 
 namespace labels = app::strings;
+
+#if defined(_WIN32) || (defined(__APPLE__) && TARGET_OS_OSX) || \
+    (defined(__linux__) && !defined(__ANDROID__) && !defined(__OHOS__) && !defined(__EMSCRIPTEN__))
+using HeaderBar = WindowTitleBar;
+constexpr auto chrome = WindowChromeMode::Custom;
+#else
+using HeaderBar = Row;
+constexpr auto chrome = WindowChromeMode::System;
+#endif
+constexpr float title_bar_height = 60.0F;
 
 View Pair(bool wide, View left, View right) {
   if (!wide) {
@@ -36,6 +60,63 @@ View Section(StringVariant title, const FontFamily& family, View content) {
     ink::Heading(title, family),
     std::move(content),
   }.With(Spacing(18.0F), CrossAlign(CrossAxisAlignment::Stretch));
+}
+
+[[huxerui::composable]]
+View Materials(bool wide, FontFamily family) {
+  const auto& theme = UseTheme();
+  const auto& colors = theme.colors;
+  const auto expanded = UseState(true);
+  const auto selected = UseState<std::size_t>(1);
+  const auto dropped = UseState(std::string{});
+  const std::vector<std::string> names{
+      UseString(labels::materials), UseString(labels::tag_ink), UseString(labels::tag_paper), UseString(labels::tag_seal),
+  };
+  auto tree = TreeView<std::size_t>({0}, [names](std::size_t i) {
+    return Text(names[i]).Key(i);
+  }, [names, expanded, selected](std::size_t i) {
+    return TreeItemInfo{.label = names[i], .expandable = i == 0, .expanded = i == 0 && expanded,
+                        .selected = i == selected};
+  }).Children([](std::size_t) { return std::vector<std::size_t>{1, 2, 3}; })
+      .Disclosure([seal = colors.secondary](bool open) {
+        return Canvas([open, seal](PaintContext& paint, Size size) {
+          const float x = size.width / 2, y = size.height / 2;
+          paint.DrawLine({0, y}, {size.width, y}, seal, StrokeStyle{.width = 1.5F});
+          if (!open) paint.DrawLine({x, 0}, {x, size.height}, seal, StrokeStyle{.width = 1.5F});
+        });
+      })
+      .ExpandOnSingleClick()
+      .OnExpandedChanged([expanded](std::size_t, bool open) { expanded = open; })
+      .OnSelectionChanged([selected](std::size_t i, bool on) { if (on) selected = i; })
+      .Label(labels::materials)
+      .With(Frame{.height = 144.0F}, ScrollBar(), ScrollPhysics{.overscroll = OverscrollMode::Disabled});
+  const auto& name = names[selected];
+  auto path = selected == 0 ? Breadcrumb({names.front()}) : Breadcrumb({names.front(), name});
+  const AttributedText stamp{TextSpan(name).Style(ink::SealStyle(theme))};
+  auto transfer = Column {
+    std::move(path).OnSelected([expanded, selected](std::size_t) {
+      expanded = true;
+      selected = 0;
+    }),
+    Row {
+      Text(stamp).LineHeight(LineHeight::Multiple(1.6F))
+          .With(Padding(8.0F), DragSource::FromContent(TransferItem::FromAttributedText(stamp))),
+      Text(labels::drag_hint).With(Foreground(colors.on_surface_variant), Grow()),
+    }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
+    Text(dropped->empty() ? UseString(labels::drop_hint) : dropped.Get())
+        .LineLimit(2).Overflow(TextOverflow::Ellipsis)
+        .With(Padding(12.0F), Background(colors.surface), Border::Bottom(colors.outline),
+              DropTarget::Accepts<TransferItem>(),
+              ContentDropTarget::Accepts({.formats = {.text = true}, .allows_multiple = false}))
+        .On<DropEvents<TransferItem>::Dropped>([dropped](const TransferItem& item, const DropEvent&) {
+          if (item.text) dropped = *item.text;
+        })
+        .On<ContentDropEvents::Dropped>([dropped](const auto& items, const ExternalDropEvent&) {
+          if (!items.empty() && items.front().text) dropped = *items.front().text;
+        }),
+  }.With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Stretch));
+  return Pair(wide, Section(labels::materials, family, std::move(tree)),
+              Section(labels::transfer, family, std::move(transfer)));
 }
 
 [[huxerui::composable]]
@@ -71,7 +152,7 @@ View MoreControls(bool wide, FontFamily family) {
         .OnSelected([query](std::size_t, const TextEditingValue& next) { query = next; }),
   }.With(Spacing(16.0F), stretch);
   auto indicators = Column {
-    RangeSlider(start, end)
+    ink::BrushRangeSlider(start, end)
         .Step(0.05F)
         .OnChanged([start, end](float low, float high) {
           start = low;
@@ -91,6 +172,8 @@ View MoreControls(bool wide, FontFamily family) {
         Section(labels::range, family, std::move(indicators))
     ),
     Divider(),
+    Materials(wide, family),
+    Divider(),
     Pair(
         wide,
         Section(labels::date, family, Row {
@@ -105,8 +188,254 @@ View MoreControls(bool wide, FontFamily family) {
   }.With(Spacing(24.0F), stretch);
 }
 
+struct Appearance {
+  State<bool> dark;
+  State<std::size_t> pigment;
+  State<bool> reduced;
+};
+
+struct Inscription {
+  State<TextEditingValue> draft;
+  State<std::string> saved;
+  State<bool> autosave;
+
+  void Edit(const TextEditingValue& next) const {
+    draft = next;
+    if (autosave && !next.composition) saved = next.text;
+  }
+};
+
+Color Pigment(std::size_t index, const ThemeSpec& theme) {
+  const bool dark = theme.brightness == ThemeBrightness::Dark;
+  if (index == 1) return dark ? Color::Rgb(158, 201, 238) : Color::Rgb(36, 74, 112);
+  if (index == 2) return dark ? Color::Rgb(150, 212, 181) : Color::Rgb(34, 92, 75);
+  return theme.colors.on_surface;
+}
+
 [[huxerui::composable]]
-View Gallery(State<bool> dark) {
+View Studio(bool wide, Appearance appearance, FontFamily family, Inscription inscription,
+            State<float> density, State<bool> seal, State<std::size_t> page) {
+  const auto& theme = UseTheme();
+  const auto& colors = theme.colors;
+  const auto center = CrossAlign(CrossAxisAlignment::Center);
+  const auto stretch = CrossAlign(CrossAxisAlignment::Stretch);
+  const auto sample = UseString(labels::sample);
+  const auto draft = inscription.draft;
+  const auto title = draft->text.empty() ? UseString(labels::empty) : draft->text;
+  const std::vector<std::string> names{
+      UseString(labels::carbon), UseString(labels::indigo), UseString(labels::pine),
+  };
+  const auto percent = std::to_string(std::lround(100 * density.Get())) + "%";
+  auto painting = Stack {
+    preview::Landscape(theme, density, wide),
+    Column {
+      Row {
+        Text(title).Style({Font::FromFamily(family, wide ? 40.0F : 26.0F), colors.primary})
+            .LineLimit(1).Overflow(TextOverflow::Ellipsis)
+            .With(Frame{.max_width = wide ? 360.0F : 212.0F}),
+        seal ? View(Text(AttributedText{TextSpan(UseString(labels::brand)).Style(ink::SealStyle(theme))})
+                        .With(Padding(5.0F))) : View{},
+      }.With(Spacing(12.0F), center),
+      Text(names[appearance.pigment] + "   ·   " + percent)
+          .With(Foreground(colors.on_surface_variant), ink::BrushUnderline{}),
+    }.With(Padding(EdgeInsets::Symmetric(wide ? 42.0F : 20.0F, wide ? 50.0F : 20.0F)), Spacing(12.0F)),
+  }.With(Align{HorizontalAlignment::Stretch, VerticalAlignment::Stretch},
+         Frame{.height = wide ? 270.0F : 236.0F}, UseEnvironment<MenuStyle>().surface, ClipChildren());
+
+  std::vector<View> swatches;
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    const auto color = Pigment(i, theme);
+    swatches.push_back(Chip(names[i], i == appearance.pigment)
+        .OnChanged([appearance, i](bool) { appearance.pigment = i; })
+        .With(Foreground(i == appearance.pigment ? colors.on_primary : color)));
+  }
+  auto inks = Column {
+    Flow(std::move(swatches)).With(Spacing(12.0F)),
+    Row {Text(labels::density), Spacer().With(Grow()), Text(percent)}.With(center),
+    ink::BrushSlider(density).OnChanged([density](float next) { density = next; }),
+    ink::BrushProgress(density),
+  }.With(Spacing(14.0F), stretch);
+  auto editor = Column {
+    TextField(draft).Placeholder(labels::title)
+        .OnChanged([inscription](const TextEditingValue& next) { inscription.Edit(next); }),
+    Flow {
+      ink::BrushCheckbox(labels::show_seal, seal).OnChanged([seal](bool on) { seal = on; }),
+      ink::BrushSwitch(labels::reduce_motion, appearance.reduced)
+          .OnChanged([appearance](bool on) { appearance.reduced = on; }),
+    }.With(Spacing(24.0F), center),
+    Flow {
+      Button(labels::open_controls).OnClick([page] { page = 1; }),
+      Button(labels::reset_studio).With(ink::Outlined{}).OnClick([=] {
+        appearance.pigment = 0;
+        appearance.reduced = false;
+        density = 0.65F;
+        seal = true;
+        inscription.Edit(TextEditingValue::FromText(sample));
+      }),
+    }.With(Spacing(14.0F)),
+  }.With(Spacing(16.0F), stretch);
+  return Column {
+    std::move(painting),
+    Pair(wide, Section(labels::pigment, family, std::move(inks)),
+         Section(labels::inscription, family, std::move(editor))),
+  }.With(Spacing(36.0F), stretch);
+}
+
+[[huxerui::composable]]
+View IconGallery(bool wide, FontFamily family) {
+  const auto& colors = UseTheme().colors;
+  const auto center = CrossAlign(CrossAxisAlignment::Center);
+  const auto stretch = CrossAlign(CrossAxisAlignment::Stretch);
+  const auto query = UseState(TextEditingValue{});
+  const auto group = UseState<std::size_t>(0);
+  const auto size = UseState<std::size_t>(2);
+  const auto red = UseState(false);
+  const auto clipboard = UseApplication().Clipboard();
+  const auto toast = UseToast();
+  auto search = TextField(query).LeadingIcon(ink::icons::search)
+      .Placeholder(labels::icon_search)
+      .OnChanged([query](const TextEditingValue& next) { query = next; });
+  if (!query->text.empty()) {
+    search = std::move(search).TrailingIcon(ink::icons::close, labels::icon_clear)
+        .OnTrailingIconClick([query] { query = TextEditingValue{}; });
+  }
+
+  auto header = Column {
+    ink::Heading(labels::icon_title, family),
+    Text(labels::icon_hint).With(Foreground(colors.on_surface_variant)),
+  }.With(Spacing(6.0F));
+  auto categories = SegmentedButton({labels::all_items, labels::actions, labels::interface_icons, labels::motifs}, group)
+      .OnChanged([group](std::size_t next) { group = next; });
+  constexpr float sizes[] = {16, 24, 32, 48};
+  auto dimensions = Row {
+    SegmentedButton({"16", "24", "32", "48"}, size)
+        .OnChanged([size](std::size_t next) { size = next; }),
+    Text("px").With(Foreground(colors.on_surface_variant)),
+  }.With(Spacing(6.0F), center);
+  auto tints = Row {
+    Chip(labels::icon_pigment, !red).OnChanged([red](bool) { red = false; }),
+    Chip(labels::icon_cinnabar, red).OnChanged([red](bool) { red = true; })
+        .With(Foreground(red ? colors.on_primary : colors.secondary)),
+  }.With(Spacing(8.0F), center);
+
+  using Icons = ink::icons;
+  struct Entry {
+    const ImageResource& image;
+    StringResource label;
+    std::size_t group;
+  };
+  const Entry entries[] = {
+    {Icons::search, labels::search, 1}, {Icons::back, labels::icon_back, 1},
+    {Icons::reset, labels::reset_studio, 1}, {Icons::close, labels::close, 1},
+    {Icons::settings, labels::icon_settings, 2}, {Icons::check, labels::icon_check, 2},
+    {Icons::sun, labels::icon_sun, 2}, {Icons::moon, labels::icon_moon, 2},
+    {Icons::brush, labels::icon_brush, 3}, {Icons::seal, labels::icon_seal, 3},
+    {Icons::mountain, labels::icon_mountain, 3}, {Icons::bamboo, labels::icon_bamboo, 3},
+  };
+  auto style = UseEnvironment<IconButtonStyle>();
+  style.normal = {.foreground = red ? colors.secondary : colors.primary};
+  style.icon_size = sizes[size];
+  style.state_layer_size = 64;
+  style.minimum_interactive_size = 64;
+  auto term = query->text;
+  for (char& c : term) {
+    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+  }
+  const auto columns = wide ? 4U : 3U;
+  std::vector<View> rows, cells;
+  const auto finish_row = [&] {
+    while (cells.size() < columns) cells.push_back(Spacer().With(Grow()));
+    if (!rows.empty()) rows.push_back(Divider());
+    rows.push_back(Row(std::move(cells)).With(center));
+    cells.clear();
+  };
+  for (const auto& entry : entries) {
+    const auto label = UseString(entry.label);
+    if (group != 0 && group != entry.group) continue;
+    const auto key = entry.image.Key();
+    const std::string name(key.substr(key.rfind('/') + 1));
+    const auto symbol = "ink::icons::" + name;
+    const auto& candidate = term.find(':') == std::string::npos ? name : symbol;
+    if (candidate.find(term) == std::string::npos && label.find(term) == std::string::npos) continue;
+    cells.push_back(Column {
+      IconButton(entry.image, label)
+          .With(Tooltip(symbol))
+          .OnClick([clipboard, toast, symbol] {
+            if (clipboard && clipboard->WriteText(symbol)) toast.Show(symbol);
+            else toast.Show(labels::copy_failed);
+          }),
+      Text(label).With(Foreground(colors.on_surface)),
+      wide ? View(Text(symbol).Style({Font::FromFamily(FontFamily::Monospace(), 12.0F), colors.on_surface_variant}))
+           : View{},
+    }.With(Grow(), center, Spacing(3.0F), Padding(EdgeInsets::Symmetric(0, 10.0F))).Key(name));
+    if (cells.size() == columns) finish_row();
+  }
+  if (!cells.empty()) finish_row();
+  if (rows.empty()) rows.push_back(Text(labels::no_icons).With(Padding(24.0F)));
+  auto grid = Column(std::move(rows)).With(stretch, UseEnvironment<MenuStyle>().surface);
+  return Column {
+    wide ? View(Row{std::move(header).With(Grow()), std::move(search).With(Frame{.width = 300.0F})}.With(center))
+         : View(Column{std::move(header), std::move(search)}.With(Spacing(14.0F), stretch)),
+    wide ? View(Row{std::move(categories), Spacer().With(Grow()), std::move(dimensions),
+                    Spacer().With(Grow()), std::move(tints)}.With(center))
+         : View(Flow{std::move(categories), std::move(dimensions), std::move(tints)}.With(Spacing(10.0F), center)),
+    ProvideEnvironment(style, std::move(grid)),
+  }.With(Spacing(20.0F), stretch);
+}
+
+[[huxerui::composable]]
+View GalleryHeader(bool wide, FontFamily family, State<std::size_t> page, State<bool> dark) {
+  const auto& colors = UseTheme().colors;
+  const auto center = CrossAlign(CrossAxisAlignment::Center);
+  const float width = UseWindow().ClientSize().width;
+  // Allow for caption controls and leave space to drag on either side of the navigation.
+  const bool desktop = chrome == WindowChromeMode::Custom;
+  const bool stacked = !wide || (desktop && width < 960.0F);
+  const bool compact = width < (desktop ? 540.0F : 380.0F);
+  auto segment = UseEnvironment<SegmentedButtonStyle>();
+  segment.padding = EdgeInsets::Symmetric(wide ? 10.0F : 4.0F, 7.0F);
+  auto pages = ProvideEnvironment(segment,
+      SegmentedButton({labels::studio, wide ? labels::basics : labels::short_basics,
+                       wide ? labels::more : labels::short_more, wide ? labels::layers : labels::short_layers,
+                       labels::icons}, page)
+          .OnChanged([page](std::size_t index) { page = index; }));
+
+  View palette;
+  if (compact) {
+    const auto next = dark ? labels::light : labels::dark;
+    palette = IconButton(dark ? ink::icons::sun : ink::icons::moon, next)
+        .With(Tooltip(next)).OnClick([dark] { dark = !dark; });
+  } else {
+    palette = Row {
+      Chip(ink::icons::sun, labels::light, !dark).OnChanged([dark](bool) { dark = false; }),
+      Chip(ink::icons::moon, labels::dark, dark).OnChanged([dark](bool) { dark = true; }),
+    }.With(Spacing(6.0F));
+  }
+  auto bar = HeaderBar {
+    Row {
+      Image(app::images::circle).Tint(colors.primary).With(Frame{.width = 32.0F, .height = 32.0F}),
+      Text(labels::brand).Style({Font::FromFamily(family, 22.0F), colors.primary}),
+      Canvas([seal = colors.secondary](PaintContext& paint, Size size) {
+        paint.DrawRect({0, 0, size.width, size.height}, seal, 1.5F);
+      }).With(Frame{.width = 8.0F, .height = 12.0F}),
+    }.With(Spacing(6.0F), center),
+    Spacer().With(Grow()),
+    stacked ? View{} : std::move(pages),
+    stacked ? View{} : Spacer().With(Grow()),
+    std::move(palette),
+  }.With(Frame{.height = title_bar_height}, Padding(EdgeInsets::Symmetric(compact ? 12.0F : 20.0F, 0)),
+         center, Background(colors.background));
+  return Column {
+    std::move(bar),
+    stacked ? Column{std::move(pages)}.With(CrossAlign(CrossAxisAlignment::Stretch),
+                                           Padding(EdgeInsets::Symmetric(12.0F, 6.0F))) : View{},
+    Divider(),
+  }.With(CrossAlign(CrossAxisAlignment::Stretch));
+}
+
+[[huxerui::composable]]
+View Gallery(Appearance appearance) {
+  const auto seal = UseState(true);
   const auto& theme = UseTheme();
   const bool wide = UseViewportClass() == ViewportClass::Expanded;
   const auto center = CrossAlign(CrossAxisAlignment::Center);
@@ -116,6 +445,7 @@ View Gallery(State<bool> dark) {
   auto draft = UseState(TextEditingValue::FromText(sample));
   auto search = UseState(TextEditingValue{});
   auto autosave = UseState(true);
+  const Inscription inscription{draft, saved, autosave};
   auto guides = UseState(false);
   auto spread = UseState(false);
   auto sync = UseState(true);
@@ -132,25 +462,6 @@ View Gallery(State<bool> dark) {
   const std::vector<std::string> choices{
       UseString(labels::serif), UseString(labels::sans), UseString(labels::mono),
   };
-  auto pages = SegmentedButton({labels::basics, labels::more, labels::layers}, page)
-      .OnChanged([page](std::size_t index) { page = index; });
-  auto header = Row {
-    Row {
-      Image(app::images::circle).Tint(theme.colors.primary).With(Frame{.width = 42.0F, .height = 42.0F}),
-      Text(labels::brand).Style({Font::FromFamily(family, 30.0F), theme.colors.primary}),
-      Canvas([seal = theme.colors.secondary](PaintContext& paint, Size size) {
-        paint.DrawRect({0, 0, size.width, size.height}, seal, 1.5F);
-      }).With(Frame{.width = 10.0F, .height = 14.0F}),
-    }.With(Spacing(8.0F), center),
-    Spacer().With(Grow()),
-    wide ? View(pages) : View(Spacer()),
-    Spacer().With(Grow()),
-    Row {
-      Chip(labels::light, !dark).OnChanged([dark](bool) { dark = false; }),
-      Chip(labels::dark, dark).OnChanged([dark](bool) { dark = true; }),
-    }.With(Spacing(8.0F)),
-  }.With(Spacing(12.0F), center);
-
   const auto toast = UseToast();
   const auto snack = UseSnackBar();
   const auto dialog = UseDialog();
@@ -163,10 +474,13 @@ View Gallery(State<bool> dark) {
     saved = draft->text;
     toast.Show(labels::saved);
   };
-  const auto clear = [draft, snack] {
+  const auto reset = [inscription, sample] { inscription.Edit(TextEditingValue::FromText(sample)); };
+  const auto clear = [inscription, draft, snack] {
     const auto previous = draft->text;
-    draft = TextEditingValue{};
-    snack.Show(labels::cleared, labels::undo, [draft, previous] { draft = TextEditingValue::FromText(previous); });
+    inscription.Edit(TextEditingValue{});
+    snack.Show(labels::cleared, labels::undo, [inscription, previous] {
+      inscription.Edit(TextEditingValue::FromText(previous));
+    });
   };
   const auto confirm = [dialog, clear] {
     dialog.Show(labels::confirm_title, labels::confirm_body, labels::clear, labels::cancel, clear);
@@ -185,8 +499,8 @@ View Gallery(State<bool> dark) {
   auto buttons = Column {
     std::move(actions),
     Row {
-      IconButton(app::images::reset, labels::reset)
-          .OnClick([draft, sample] { draft = TextEditingValue::FromText(sample); })
+      IconButton(ink::icons::reset, labels::reset)
+          .OnClick(reset)
           .With(Tooltip(labels::reset)),
       Text(draft->text == saved_title ? labels::saved : labels::modified)
           .With(Foreground(theme.colors.on_surface_variant)),
@@ -194,17 +508,12 @@ View Gallery(State<bool> dark) {
   }.With(Spacing(14.0F), stretch);
   auto fields = Column {
     TextField(search)
-        .LeadingIcon(app::images::search)
+        .LeadingIcon(ink::icons::search)
         .Placeholder(labels::search)
         .OnChanged([search](const TextEditingValue& next) { search = next; }),
     TextField(draft)
         .Placeholder(labels::title)
-        .OnChanged([draft, saved, autosave](const TextEditingValue& next) {
-          draft = next;
-          if (autosave && !next.composition) {
-            saved = next.text;
-          }
-        }),
+        .OnChanged([inscription](const TextEditingValue& next) { inscription.Edit(next); }),
   }.With(Spacing(14.0F), stretch);
 
   auto toggles = Column {
@@ -297,13 +606,14 @@ View Gallery(State<bool> dark) {
       }),
       Button(labels::menu)
           .With(menu_target, ink::Outlined{})
-          .OnClick([menu, menu_target, save, draft, sample, confirm] {
+          .OnClick([menu, menu_target, save, reset, confirm, autosave] {
             menu.Show(menu_target, {
                 MenuItem(labels::save, save),
-                MenuItem(labels::reset, [draft, sample] { draft = TextEditingValue::FromText(sample); }),
+                MenuItem(ink::icons::reset, labels::reset, reset),
+                MenuItem(labels::autosave, [autosave] { autosave = !autosave; }).Checked(autosave),
                 MenuSection{},
                 MenuItem(labels::clear, confirm),
-            });
+            }, {.max_height = 148.0F});
           }),
     }.With(Spacing(14.0F)),
   }.With(Spacing(18.0F), stretch);
@@ -321,24 +631,37 @@ View Gallery(State<bool> dark) {
         Section(labels::anchored, family, std::move(anchors))
     ),
     Divider(),
-    Pair(wide, Section(labels::notice, family, std::move(notices)), Section(labels::current, family, Text(title))),
+    Pair(wide, Section(labels::notice, family, std::move(notices)),
+         Section(labels::current, family, Text(title).LineHeight(LineHeight::Multiple(1.6F)).With(ink::BrushUnderline{}))),
   }.With(Spacing(28.0F), stretch);
 
-  View content = page == 0 ? View(std::move(basics)) : page == 1 ? MoreControls(wide, family) : View(std::move(layers));
-  return ScrollView {
-    Column {
-      std::move(header),
-      wide ? View(Divider()) : View(std::move(pages)),
-      std::move(content).Key(static_cast<std::size_t>(page)),
-    }.With(Padding(EdgeInsets::Symmetric(wide ? 48.0F : 20.0F, 28.0F)), Spacing(24.0F), stretch),
-  }.FillViewport().With(ScrollBar(), SafeAreaPadding{}, Background(theme.colors.background));
+  View content;
+  if (page == 0) content = Studio(wide, appearance, family, inscription, value, seal, page);
+  else if (page == 1) content = std::move(basics);
+  else if (page == 2) content = MoreControls(wide, family);
+  else if (page == 3) content = std::move(layers);
+  else content = IconGallery(wide, family);
+  return Column {
+    GalleryHeader(wide, family, page, appearance.dark),
+    ScrollView {
+      Column{std::move(content)}.With(Padding(EdgeInsets::Symmetric(wide ? 48.0F : 20.0F, 24.0F)), stretch),
+    }.FillViewport().With(Grow(), ScrollBar()).Key(static_cast<std::size_t>(page)),
+  }.With(stretch, SafeAreaPadding{}, Background(theme.colors.background));
 }
 
 } // namespace
 
 View App() {
-  auto dark = UseState(UseSystemThemeBrightness() == ThemeBrightness::Dark);
-  return ink::InkTheme(Gallery(dark), dark ? ThemeBrightness::Dark : ThemeBrightness::Light);
+#if defined(_WIN32)
+  Lifecycle([window = UseWindow()] { SetPreviewIcon(window); });
+#endif
+  const Appearance appearance{
+      UseState(UseSystemThemeBrightness() == ThemeBrightness::Dark), UseState<std::size_t>(0), UseState(false),
+  };
+  auto tokens = ink::InkThemeSpec(appearance.dark ? ThemeBrightness::Dark : ThemeBrightness::Light);
+  tokens.colors.primary = Pigment(appearance.pigment, tokens);
+  tokens.motion.reduced_motion = appearance.reduced;
+  return Theme{ink::InkThemeDefinition(tokens), Gallery(appearance)};
 }
 
 const Application application{
@@ -347,6 +670,9 @@ const Application application{
         .window = {
             .title = "Ink Preview",
             .initial_size = {1140.0F, 780.0F},
+            .minimum_size = Size{360.0F, 320.0F},
+            .chrome_mode = chrome,
+            .title_bar_height = title_bar_height,
         },
         .show_debug_overlay = false,
     }

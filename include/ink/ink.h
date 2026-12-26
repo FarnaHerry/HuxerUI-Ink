@@ -11,6 +11,23 @@
 
 namespace ink {
 
+/// Ink brush icons for Image, IconButton, menu items and text fields.
+/// Use Image(ink::icons::brush).Tint(UseTheme().colors.primary) for a standalone icon.
+struct icons {
+  static const huxerui::ImageResource& back;
+  static const huxerui::ImageResource& bamboo;
+  static const huxerui::ImageResource& brush;
+  static const huxerui::ImageResource& check;
+  static const huxerui::ImageResource& close;
+  static const huxerui::ImageResource& moon;
+  static const huxerui::ImageResource& mountain;
+  static const huxerui::ImageResource& reset;
+  static const huxerui::ImageResource& seal;
+  static const huxerui::ImageResource& search;
+  static const huxerui::ImageResource& settings;
+  static const huxerui::ImageResource& sun;
+};
+
 /// Returns paper, ink and cinnabar tokens for the requested appearance.
 huxerui::ThemeSpec InkThemeSpec(huxerui::ThemeBrightness brightness = huxerui::ThemeBrightness::Light);
 
@@ -44,6 +61,16 @@ struct Outlined {
 huxerui::View Heading(huxerui::StringVariant text,
                       huxerui::FontFamily family = huxerui::FontFamily::Named("serif"));
 
+/// A cinnabar capsule for an inline TextSpan. Pass UseTheme() from the surrounding scope.
+huxerui::TextSpanStyle SealStyle(const huxerui::ThemeSpec& theme);
+
+/// Draws a cinnabar brush line under each visible line of a Text view.
+struct BrushUnderline {
+  void Configure(huxerui::ModifierContext& context) const;
+
+  bool operator==(const BrushUnderline&) const = default;
+};
+
 /// Adds a dry-ink outline to a labeled native checkbox. Use OnChanged to accept a proposal.
 huxerui::Checkbox BrushCheckbox(huxerui::StringVariant label, bool checked);
 
@@ -59,6 +86,9 @@ huxerui::Switch BrushSwitch(huxerui::StringVariant label, bool checked);
 /// ink::BrushSlider(size, 8.0F, 48.0F).Step(1.0F).OnChanged([size](float next) { size = next; });
 /// @endcode
 huxerui::Slider BrushSlider(float value, float minimum = 0.0F, float maximum = 1.0F);
+
+/// Adds a brush stroke between the two native handles, including after Range and MinSeparation.
+huxerui::RangeSlider BrushRangeSlider(float start, float end);
 
 /// Displays determinate progress with a dry-brush edge, retaining native progress semantics.
 /// Values are clamped to [0, 1], with NaN treated as zero.

@@ -7,9 +7,13 @@ standard = "c++23"
 [package.metadata.huxerui]
 name = "Ink Preview"
 id   = "dev.farna.ink.preview"
+resources = "resources"
+
+[resources]
+icon = "platform/windows/app.ico"
 
 [dependencies]
-huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "80d324a7a001f5ceff7b87961d4c4a60a6349e5d" }
+huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "04772170e202ecf8aa80b0550edc850df242a36d" }
 Ink = { path = "../.." }
 
 # `app` is a program on the desktop and the Web and the application's shared library on Android.
@@ -39,6 +43,8 @@ main = false
 # huxerui.rules selects the sources: a build program can add a source but cannot replace one, so a package that
 # also listed src/**/*.cpp would link both the original and the transformed copy of every composable.
 sources = []
+# Exercise the published C++ module while sharing the gallery with CMake.
+defines = ["INK_PREVIEW_MODULES"]
 # The iOS deployment minimum, as the Xcode shell's IPHONEOS_DEPLOYMENT_TARGET and the CMake integration state it.
 ios_deployment_target = "15.0"
 
