@@ -32,13 +32,18 @@ const paths = [
       <stop offset=".54" stop-color="currentColor" stop-opacity=".57"/>
       <stop offset=".88" stop-color="currentColor" stop-opacity="0"/>
     </linearGradient>
+    <radialGradient id="halo">
+      <stop offset=".34" stop-color="var(--halo)" stop-opacity=".22"/>
+      <stop offset="1" stop-color="var(--halo)" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="edge">
       <stop stop-color="white" stop-opacity="0"/>
       <stop offset=".28" stop-color="white"/>
     </linearGradient>
     <mask id="fade"><rect width="900" height="480" fill="url(#edge)"/></mask>
   </defs>
-  <circle cx="544" cy="120" r="42" fill="#b64730"/>
+  <circle cx="544" cy="120" r="120" fill="url(#halo)"/>
+  <circle cx="544" cy="120" r="42" fill="var(--orb)"/>
   <g mask="url(#fade)">
     {paths.map((points, i) => <path d={ridge(points)} fill="url(#wash)" opacity={[.21,.46,.54,.94][i]} />)}
   </g>
@@ -53,5 +58,5 @@ const paths = [
   </g>
 </svg>
 <style>
-  svg{display:block;width:100%;height:auto;color:#293b37}
+  svg{display:block;width:100%;height:auto;color:var(--land)}
 </style>

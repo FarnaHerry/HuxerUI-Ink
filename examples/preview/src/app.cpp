@@ -655,9 +655,11 @@ View App() {
 #if defined(_WIN32)
   Lifecycle([window = UseWindow()] { SetPreviewIcon(window); });
 #endif
-  const Appearance appearance{
-      UseState(UseSystemThemeBrightness() == ThemeBrightness::Dark), UseState<std::size_t>(0), UseState(false),
-  };
+  const bool systemDark = UseSystemThemeBrightness() == ThemeBrightness::Dark;
+  const Appearance appearance{UseState(systemDark), UseState<std::size_t>(0), UseState(false)};
+#if defined(__EMSCRIPTEN__)
+  Lifecycle([dark = appearance.dark, systemDark] { dark = systemDark; }, systemDark);
+#endif
   auto tokens = ink::InkThemeSpec(appearance.dark ? ThemeBrightness::Dark : ThemeBrightness::Light);
   tokens.colors.primary = Pigment(appearance.pigment, tokens);
   tokens.motion.reduced_motion = appearance.reduced;

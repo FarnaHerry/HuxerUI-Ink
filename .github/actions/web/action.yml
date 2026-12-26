@@ -1,0 +1,12 @@
+name: Build the Ink WebAssembly gallery
+description: Compile the standalone example for Pages and releases
+runs:
+  using: composite
+  steps:
+    - uses: mymindstorm/setup-emsdk@v14
+      with:
+        version: 6.0.13
+    - shell: bash
+      run: |
+        emcmake cmake -S examples/preview -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build build/web --target example_ink --parallel 3

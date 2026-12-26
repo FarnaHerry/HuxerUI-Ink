@@ -8,6 +8,8 @@ For CMake, the library and gallery have also been tested with the Linux 0.9.6 SD
 
 [Explore Ink on GitHub Pages](https://farnaherry.github.io/HuxerUI-Ink/) or [open the WebAssembly gallery directly](https://farnaherry.github.io/HuxerUI-Ink/preview/).
 
+[Download the example](https://github.com/FarnaHerry/HuxerUI-Ink/releases/latest) for Windows, Linux, Android or Web. macOS and iOS Simulator builds are added separately when available. The website follows your system appearance until you select a light or dark theme.
+
 The Studio page paints a [landscape](examples/preview/src/landscape.cpp) with the active theme. These screenshots show the Linux preview with two different ink settings.
 
 | Light · Carbon | Dark · Pine |

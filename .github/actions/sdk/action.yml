@@ -1,0 +1,29 @@
+name: Install HuxerUI 0.9.6
+description: Select the host SDK and verify its archive before extraction
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)
+            host=linux-x86_64
+            digest=4e0d1fce65c7492829b25dd7c0dd693354e72329067a33a8957274700956a05a ;;
+          Windows-X64)
+            host=windows-x86_64
+            digest=118190f0120c74bfa5f393bf20c65422590a62b331fdd1fa56a25aa9ba731d75 ;;
+          macOS-ARM64)
+            host=macos-arm64
+            digest=5040646087e3e671e52e19067fb62bdb2e1d7bcbb370e7bfff2362cc4b52ad15 ;;
+          *) echo "Unsupported SDK host" >&2; exit 1 ;;
+        esac
+        cd "$RUNNER_TEMP"
+        root=huxerui-sdk-0.9.6-$host
+        archive=$root.tar.gz
+        if [[ "$RUNNER_OS" == Windows ]]; then archive=$root.zip; fi
+        curl -fLsS --retry 3 "https://github.com/HuxerUI/HuxerUI/releases/download/v0.9.6/$archive" -o "$archive"
+        [[ "$(cmake -E sha256sum "$archive" | cut -d" " -f1)" == "$digest" ]] || { echo "SDK checksum mismatch" >&2; exit 1; }
+        cmake -E tar xf "$archive"
+        test -d "$root/include/huxerui"
+        echo "HUXERUI_HOME=$RUNNER_TEMP/$root" >> "$GITHUB_ENV"

@@ -18,6 +18,16 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8"/>
+    <meta name="color-scheme" content="light dark"/>
+    <script is:inline>
+      try {
+        const saved = localStorage.getItem('ink.theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.querySelector('meta[name="color-scheme"]').content = saved;
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch { /* Browser storage is optional. */ }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <meta name="description" content="墨序 Ink 是一套 HuxerUI 水墨主题。在线试用 C++ 控件与明暗配色，浏览笔触图标，查看 mcpp 和 CMake 接入方式。"/>
     <link rel="icon" href={demo + 'example_ink.favicon.svg'} type="image/svg+xml"/>
@@ -32,6 +42,11 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
         <a href="#icons">图标</a>
         <a href="#start">接入</a>
         <a href={github} lang="en">GitHub ↗</a>
+        <select aria-label="官网主题" id="theme" autocomplete="off">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
       </nav>
     </header>
     <main>
@@ -83,6 +98,41 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
     </main>
     <footer class="wrap"><span>墨序 · HuxerUI Ink</span><a href={github + '/blob/main/LICENSE'}>MIT License ↗</a></footer>
     <script>
+      const scheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')!;
+      const picker = document.querySelector<HTMLSelectElement>('#theme')!;
+      const preview = document.querySelector('iframe')!;
+      const system = matchMedia('(prefers-color-scheme: dark)');
+      function syncPreview() {
+        const automatic = system.matches ? 'dark' : 'light';
+        picker.options[0].title = system.matches ? '系统当前为深色' : '系统当前为浅色';
+        const theme = picker.value === 'system' ? automatic : picker.value;
+        preview.contentWindow?.postMessage({ inkTheme: theme }, location.origin);
+      }
+      function applyTheme(value: string | null) {
+        const manual = value === 'dark' || value === 'light';
+        picker.value = manual ? value : 'system';
+        scheme.content = manual ? value : 'light dark';
+        if (manual) document.documentElement.dataset.theme = value;
+        else delete document.documentElement.dataset.theme;
+        syncPreview();
+      }
+      applyTheme(scheme.content);
+      window.addEventListener('message', (event) => {
+        if (event.origin === location.origin && event.source === preview.contentWindow &&
+            event.data === 'ink-ready') syncPreview();
+      });
+      system.addEventListener('change', syncPreview);
+      picker.addEventListener('change', () => {
+        applyTheme(picker.value);
+        try {
+          if (picker.value === 'system') localStorage.removeItem('ink.theme');
+          else localStorage.setItem('ink.theme', picker.value);
+        } catch { /* Keep the in-memory choice when storage is blocked. */ }
+      });
+      window.addEventListener('storage', (event) => {
+        if (event.key === 'ink.theme' || event.key === null) applyTheme(event.newValue);
+      });
+
       const status = document.querySelector('output')!;
       let timer: number;
       for (const button of document.querySelectorAll<HTMLButtonElement>('[data-symbol]')) {
@@ -103,9 +153,27 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
 </html>
 <style>
   :global(*) { box-sizing: border-box; }
-  :global(html) { --ink:#202923; --red:#a33623; --rule:#dcdace; --paper:#f7f5ee;
+  :global(html) {
+    color-scheme:light dark;
+    --ink:CanvasText; --red:LinkText; --rule:GrayText; --paper:Canvas; --surface:Canvas;
+    --muted:CanvasText; --land:CanvasText; --orb:#b64730; --halo:transparent;
+    @supports (color:light-dark(black,white)) {
+      --ink:light-dark(#202923,#f2eee2); --red:light-dark(#a33623,#ff9278);
+      --rule:light-dark(#dcdace,#424b49); --paper:light-dark(#f7f5ee,#151c1e);
+      --surface:light-dark(#fcfaf5,#1c2527); --muted:light-dark(#525951,#b9c5c1);
+      --land:light-dark(#293b37,#d6e1db); --orb:light-dark(#b64730,#fff6dc);
+      --halo:light-dark(transparent,#fff4cf);
+    }
     --serif:'Songti SC','Noto Serif CJK SC','Source Han Serif SC',serif;
     background:var(--paper); color:var(--ink); font-family:system-ui,sans-serif; }
+  :global(html[data-theme="dark"]) {color-scheme:dark}
+  :global(html[data-theme="light"]) {color-scheme:light}
+  @supports not (color:light-dark(black,white)) {
+    @media (prefers-color-scheme:dark) {
+      :global(html:not([data-theme="light"])) {--orb:#fff6dc;--halo:#fff4cf}
+    }
+    :global(html[data-theme="dark"]) {--orb:#fff6dc;--halo:#fff4cf}
+  }
   body,h1,h2,p {margin:0}
   .wrap {width:min(1160px, 90%); margin-inline:auto}
   a {color:inherit;text-decoration:none}
@@ -113,6 +181,8 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
   :focus-visible {outline:2px solid var(--red);outline-offset:4px}
   nav, .heading, .links, .brand, footer {display:flex;align-items:center}
   nav {min-height:76px;gap:clamp(1rem,3vw,2.75rem);font-size:.95rem}
+  select {color:inherit;font:inherit;background:var(--surface);border:1px solid var(--muted);
+    border-radius:4px;padding:.4em;cursor:pointer}
   .brand {gap:9px;margin-right:auto;font:600 1.36rem var(--serif);white-space:nowrap}
   .brand span {font:italic 1.36rem Georgia,serif}
   .hero {position:relative;isolation:isolate;overflow:hidden;border-block:1px solid var(--rule)}
@@ -122,27 +192,27 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
   h1 {display:flex;align-items:center;gap:.22em;margin:.17em 0 .24em;font:600 clamp(4rem, 3rem + 4vw, 7rem)/1.2 var(--serif);letter-spacing:.08em}
   h1 span {writing-mode:vertical-rl;color:var(--paper);background:var(--red);font-size:.19em;letter-spacing:.16em;
     padding:.42em .24em .28em;border:1px solid var(--paper);outline:2px solid var(--red);transform:rotate(3deg)}
-  .intro {font:1.12rem/2 var(--serif);color:#43483f}
+  .intro {font:1.12rem/2 var(--serif);color:var(--muted)}
   .links {gap:2rem;margin-top:2rem;font-weight:500}
   .links span {margin-left:.6em}
-  .primary {padding:.84rem 1.55rem;color:white;background:var(--ink);border-radius:3px}
-  .primary:hover {background:var(--red);color:white}
+  .primary {padding:.84rem 1.55rem;color:var(--paper);background:var(--ink);border-radius:3px}
+  .primary:hover {background:var(--red);color:var(--paper)}
   section {padding-top:4rem}
   .heading, footer {justify-content:space-between;gap:1rem}
   h2 {font:600 clamp(1.6rem,1.2rem + 1vw,2rem) var(--serif);letter-spacing:.06em}
   .heading a {color:var(--red);font-size:.94rem}
   .heading a:hover {text-decoration:underline}
-  section p {margin:.7rem 0 1.6rem;line-height:1.85;color:#565c54}
-  iframe {display:block;width:100%;height:720px;height:clamp(510px,81dvh,800px);border:1px solid #cbcabc;
-    background:#f9f7f1;box-shadow:0 12px 34px #2c2b2110;border-radius:5px}
+  section p {margin:.7rem 0 1.6rem;line-height:1.85;color:var(--muted)}
+  iframe {display:block;width:100%;height:720px;height:clamp(510px,81dvh,800px);border:1px solid var(--rule);
+    background:var(--surface);box-shadow:0 12px 34px #2c2b2110;border-radius:5px}
   .grid {display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule)}
-  button {display:grid;justify-items:center;gap:.35rem;cursor:pointer;border:none;background:#fcfaf5;
+  button {display:grid;justify-items:center;gap:.35rem;cursor:pointer;border:none;background:var(--surface);
     padding:1.7rem 0;color:inherit;font:inherit}
   button :global(svg) {width:2.25rem;height:2.25rem;fill:currentColor;margin-bottom:.4rem}
-  button code {color:#65655f;font-size:.82rem}
+  button code {color:var(--muted);font-size:.82rem}
   output:not(:empty) {position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);padding:.8rem 1.3rem;
-    color:white;background:var(--ink);border-radius:4px;white-space:nowrap}
-  pre {margin:0;overflow:auto;padding:1.6rem 2rem;background:#202923;color:#f7f5ee;line-height:1.9}
+    color:var(--paper);background:var(--ink);border-radius:4px;white-space:nowrap}
+  pre {margin:0;overflow:auto;padding:1.6rem 2rem;background:#202923;color:#f7f5ee;border:1px solid var(--rule);line-height:1.9}
   footer {margin-top:5rem;padding:2rem 0;border-top:1px solid var(--rule);font-size:.9rem}
   @media (max-width:900px) {
     .scene {width:73%;right:-10%}
@@ -152,7 +222,8 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
     .brand span {display:none}
     .brand {font-size:1.1rem;gap:4px}
     .brand img {width:30px;height:30px}
-    nav {min-height:60px;gap:3.6vw;font-size:.83rem}
+    nav {min-height:60px;gap:2.2vw;font-size:.83rem}
+    nav {flex-wrap:wrap;padding-block:.55rem}
     .hero .wrap {padding-block:2.8rem 51vw}
     .scene {width:106%;right:0;bottom:-4vw}
     .intro {font-size:1rem}
@@ -161,5 +232,8 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
     .grid {grid-template-columns:repeat(3,1fr)}
     iframe {width:100vw;margin-left:-5vw;border-inline:0;border-radius:0}
     pre {padding:1rem}
+  }
+  @media (max-width:380px) {
+    nav a[lang="en"] {display:none}
   }
 </style>

@@ -1,0 +1,163 @@
+name: Ink Preview Release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ink-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+          - platform: windows
+            runner: windows-2022
+          - platform: android
+            runner: ubuntu-24.04
+          - platform: web
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/sdk
+      - name: Package Linux and run the theme tests
+        if: matrix.platform == 'linux'
+        env:
+          CXX: g++-14
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-14 libgtk-4-dev libepoxy-dev libsoup-3.0-dev
+          cmake -S . -B build/tests -G Ninja -DINK_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/tests --parallel 3
+          ctest --test-dir build/tests --output-on-failure --no-tests=error
+          cmake -S examples/preview -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DHUXERUI_PACKAGE=ON
+          cmake --build build/linux --parallel 3 --target example_ink
+          cmake --install build/linux --prefix "$PWD/Ink-Preview" --component HuxerUIApplication
+          test -x Ink-Preview/AppRun
+          test -s Ink-Preview/usr/bin/example_ink.resources/huxerui/resources.bin
+          mkdir dist
+          tar czf dist/Ink-Preview-linux-x86_64.tar.gz Ink-Preview
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        run: |
+          cmake -S examples/preview -B build/win -G "Visual Studio 17 2022" -A x64 -DHUXERUI_PACKAGE=ON
+          cmake --build build/win --config Release --target example_ink --parallel 3
+          cmake --install build/win --config Release --prefix "$PWD/Ink-Preview" --component HuxerUIApplication
+          if (!(Test-Path Ink-Preview/example_ink.exe) -or !(Test-Path Ink-Preview/example_ink.resources/huxerui/resources.bin)) {
+            throw "Missing Windows executable or resources"
+          }
+          New-Item -ItemType Directory dist
+          Compress-Archive Ink-Preview dist/Ink-Preview-windows-x86_64.zip
+      - uses: actions/setup-java@v5
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and verify a self-signed demo APK
+        if: matrix.platform == 'android'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+          cmake -S examples/preview -B build/graph -G Ninja -DHUXERUI_LIBRARY_GRAPH_ONLY=ON \
+            -DHUXERUI_LIBRARY_GRAPH_OUTPUT="$PWD/examples/preview/.huxerui/generated/libraries.json"
+          key="$RUNNER_TEMP/preview.p12"
+          trap 'rm -f "$key"' EXIT
+          pass=$(openssl rand -hex 24)
+          echo "::add-mask::$pass"
+          keytool -genkeypair -keyalg RSA -keysize 3072 -validity 3650 -alias ink -keystore "$key" \
+            -storepass "$pass" -dname "CN=Ink Preview"
+          cd examples/preview/platform/android
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=3 -PhuxeruiCmakeVersion=3.31.6 \
+            -Pandroid.injected.signing.store.file="$key" -Pandroid.injected.signing.store.password="$pass" \
+            -Pandroid.injected.signing.key.alias=ink -Pandroid.injected.signing.key.password="$pass"
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          for abi in arm64-v8a x86_64; do unzip -t "$apk" "lib/$abi/libexample_ink.so"; done
+          mkdir "$GITHUB_WORKSPACE/dist"
+          cp "$apk" "$GITHUB_WORKSPACE/dist/Ink-Preview-android.apk"
+      - uses: ./.github/actions/web
+        if: matrix.platform == 'web'
+      - name: Package the standalone WebAssembly gallery
+        if: matrix.platform == 'web'
+        run: |
+          mkdir dist
+          (cd site && node scripts/preview.mjs)
+          cd site/public/preview
+          test -s example_ink.wasm
+          zip -r "$GITHUB_WORKSPACE/dist/Ink-Preview-web.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: preview-*
+          path: dist
+          merge-multiple: true
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("examples/preview/mcpp.toml","rb"))["package"]["version"])')
+          tag="v$version"
+          test "$(ls -1 dist | wc -l)" -eq 4
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Ink Preview $version" --notes-file .github/release.md
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # Only start the optional runners after publication. Neither their queue nor their outcome gates the release.
+  apple:
+    needs: publish
+    permissions:
+      contents: write
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos, ios]
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/sdk
+      - name: Package the macOS app
+        if: matrix.platform == 'macos'
+        run: |
+          cmake -S examples/preview -B build/mac -DCMAKE_BUILD_TYPE=Release -DHUXERUI_PACKAGE=ON
+          cmake --build build/mac --parallel 3 --target example_ink
+          cmake --install build/mac --prefix "$PWD/stage" --component HuxerUIApplication
+          codesign --force --deep --sign - stage/*.app
+          mkdir dist
+          ditto -c -k --keepParent stage/*.app dist/Ink-Preview-macos-arm64.zip
+      - name: Package the iOS Simulator app
+        if: matrix.platform == 'ios'
+        run: |
+          xcodebuild -project examples/preview/platform/ios/example_ink.xcodeproj -scheme example_ink \
+            -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO HUXERUI_HOME="$HUXERUI_HOME" build
+          mkdir dist
+          ditto -c -k --keepParent build/ios/Build/Products/Release-iphonesimulator/*.app dist/Ink-Preview-ios-simulator-arm64.zip
+      - name: Attach this platform independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.zip
