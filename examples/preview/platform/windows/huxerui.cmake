@@ -45,6 +45,11 @@ function(huxerui_configure_platform_app target_name install_component)
         )
     endif ()
 
+    option(INK_PORTABLE_ONLY "Install the portable Windows gallery without building a WiX installer" OFF)
+    if (INK_PORTABLE_ONLY)
+        return()
+    endif ()
+
     string(UUID HUXERUI_WINDOWS_MSI_UPGRADE_CODE
             NAMESPACE 6ba7b810-9dad-11d1-80b4-00c04fd430c8
             NAME "dev.farna.ink.preview.msi"

@@ -2,6 +2,14 @@ name: Ink Pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/release.yml'
+      - '.github/release.md'
+      - 'examples/preview/platform/windows/**'
+      - 'examples/preview/platform/android/**'
+      - 'examples/preview/platform/macos/**'
+      - 'examples/preview/platform/ios/**'
+      - 'examples/preview/platform/linux/**'
   workflow_dispatch:
 
 permissions:

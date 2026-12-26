@@ -36,6 +36,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-14 libgtk-4-dev libepoxy-dev libsoup-3.0-dev
+          python3 -m pip install --target "$RUNNER_TEMP/tools" patchelf==0.19.2.0
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          patchelf --version
           cmake -S . -B build/tests -G Ninja -DINK_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build/tests --parallel 3
           ctest --test-dir build/tests --output-on-failure --no-tests=error
@@ -46,10 +49,13 @@ jobs:
           test -s Ink-Preview/usr/bin/example_ink.resources/huxerui/resources.bin
           mkdir dist
           tar czf dist/Ink-Preview-linux-x86_64.tar.gz Ink-Preview
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.platform == 'windows'
       - name: Package Windows
         if: matrix.platform == 'windows'
         run: |
-          cmake -S examples/preview -B build/win -G "Visual Studio 17 2022" -A x64 -DHUXERUI_PACKAGE=ON
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S examples/preview -B build/win -G "Visual Studio 17 2022" -A x64 -DHUXERUI_PACKAGE=ON -DINK_PORTABLE_ONLY=ON
           cmake --build build/win --config Release --target example_ink --parallel 3
           cmake --install build/win --config Release --prefix "$PWD/Ink-Preview" --component HuxerUIApplication
           if (!(Test-Path Ink-Preview/example_ink.exe) -or !(Test-Path Ink-Preview/example_ink.resources/huxerui/resources.bin)) {
