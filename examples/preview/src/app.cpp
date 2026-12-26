@@ -17,6 +17,12 @@ import Ink;
 #include <cmath>
 #include <coroutine>
 #include <cstddef>
+#include <iterator>
+#include <memory>
+#include <string_view>
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
 #include <string>
 #include <utility>
 #include <vector>
@@ -332,131 +338,197 @@ private:
   IconCaption caption_;
 };
 
+struct IconEntry {
+  const ImageResource& image;
+  StringResource label;
+  std::size_t category;
+  const char* name;
+  const char* svg;
+};
+
+#if defined(__EMSCRIPTEN__)
+// Keep the download inside the click gesture, including browsers without showSaveFilePicker.
+EM_JS(void, DownloadIcon, (const char* name, const char* svg), {
+  const url = URL.createObjectURL(new Blob([UTF8ToString(svg)], {type: 'image/svg+xml'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = UTF8ToString(name) + '.svg';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+#else
+Task<void> SaveIcon(std::shared_ptr<FilePicker> picker, File directory, IconEntry entry, ToastHandle toast) {
+  const auto filename = std::string(entry.name) + ".svg";
+  const auto local = directory.Child("ink-preview-" + filename);
+  if (!picker || !picker->CanSaveFiles() || !(co_await local.WriteStringAsync(entry.svg))) {
+    toast.Show(labels::icon_export_failed);
+    co_return;
+  }
+  SaveFileOptions options{.suggested_name = filename,
+                          .filter = {.name = "SVG", .extensions = {"svg"}, .content_types = {"image/svg+xml"}}};
+  const auto result = co_await picker->SaveFileAsync(local, options);
+  co_await local.DeleteAsync();
+  if (result.saved) toast.Show(labels::icon_exported);
+}
+#endif
+
 [[huxerui::composable]]
 View IconGallery(bool wide, FontFamily family) {
+#include "icon_catalog.inc"
   const auto& theme = UseTheme();
   const auto& colors = theme.colors;
   const auto center = CrossAlign(CrossAxisAlignment::Center);
   const auto stretch = CrossAlign(CrossAxisAlignment::Stretch);
+  const auto window = UseWindow().ClientSize();
+  const bool compact = !wide || window.width < 960;
+  const bool short_window = window.height < 490;
   const auto query = UseState(TextEditingValue{});
   const auto group = UseState<std::size_t>(0);
-  const auto size = UseState<std::size_t>(2);
+  const auto size = UseState<std::size_t>(3);
   const auto red = UseState(false);
-  const auto clipboard = UseApplication().Clipboard();
+  const auto details = UseState(false);
+  const auto application = UseApplication();
+  const auto clipboard = application.Clipboard();
   const auto tasks = UseTaskScope();
   const auto toast = UseToast();
+  const auto dialog = UseDialog();
+  const auto copy = [=](std::string value, std::string message) {
+    if (!clipboard) {
+      toast.Show(labels::copy_failed);
+      return;
+    }
+    tasks.Launch(ReportIconCopy(clipboard->WriteItemAsync({.text = std::move(value)}), toast, message));
+  };
+#if defined(__EMSCRIPTEN__)
+  const auto save = [](IconEntry entry) { DownloadIcon(entry.name, entry.svg); };
+#else
+  const auto picker = UseService<FilePicker>();
+  const auto save = [=](IconEntry entry) {
+    tasks.Launch(SaveIcon(picker, application.Directories().cache_directory, entry, toast));
+  };
+#endif
+  const auto lowercase = [](std::string text) {
+    for (char& c : text) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return text;
+  };
+  const auto term = lowercase(query->text);
+  const bool qualified = term.find(':') != std::string::npos;
+  struct Match {
+    const IconEntry* entry;
+    std::string label;
+  };
+  std::vector<Match> matches;
+  matches.reserve(std::size(catalog));
+  std::size_t counts[std::size(categories)]{};
+  for (const auto& entry : catalog) {
+    const auto label = UseString(entry.label);
+    if (qualified) {
+      if ((std::string("ink::icons::") + entry.name).find(term) == std::string::npos) continue;
+    } else if (!term.empty() && std::string_view(entry.name).find(term) == std::string::npos &&
+               lowercase(label).find(term) == std::string::npos) {
+      continue;
+    }
+    ++counts[0];
+    ++counts[entry.category];
+    if (group == 0 || group == entry.category) matches.push_back({&entry, label});
+  }
+  std::vector<std::string> groups;
+  groups.reserve(std::size(categories));
+  for (std::size_t i = 0; i < std::size(categories); ++i) {
+    groups.push_back(UseString(categories[i]) + "  " + std::to_string(counts[i]));
+  }
   auto search = TextField(query).LeadingIcon(ink::icons::search)
-      .Placeholder(labels::icon_search)
+      .Placeholder(labels::icon_search_hint)
       .OnChanged([query](const TextEditingValue& next) { query = next; });
   if (!query->text.empty()) {
     search = std::move(search).TrailingIcon(ink::icons::close, labels::icon_clear)
         .OnTrailingIconClick([query] { query = TextEditingValue{}; });
   }
-
-  auto header = Column {
-    ink::Heading(labels::icon_title, family),
-    Text(labels::icon_hint).With(Foreground(colors.on_surface_variant)),
-  }.With(Spacing(6.0F));
-  auto categories = SegmentedButton({labels::all_items, labels::actions, labels::interface_icons, labels::motifs}, group)
+  const auto option = [](const std::string& label) { return Text(label).Key(label); };
+  auto category = Select(groups, group, option).Label(labels::icon_group)
       .OnChanged([group](std::size_t next) { group = next; });
-  constexpr float sizes[] = {16, 24, 32, 48};
-  auto dimensions = Row {
-    SegmentedButton({"16", "24", "32", "48"}, size)
-        .OnChanged([size](std::size_t next) { size = next; }),
-    Text("px").With(Foreground(colors.on_surface_variant)),
-  }.With(Spacing(6.0F), center);
-  auto tints = Row {
-    Chip(labels::icon_pigment, !red).OnChanged([red](bool) { red = false; }),
-    Chip(labels::icon_cinnabar, red).OnChanged([red](bool) { red = true; })
-        .With(Foreground(red ? colors.on_primary : colors.secondary)),
-  }.With(Spacing(8.0F), center);
+  constexpr float sizes[] = {16, 20, 24, 32, 48, 64};
+  const auto resize = [size](std::size_t next) { size = next; };
+  auto dimensions = compact
+      ? View(Select(std::vector<std::string>{"16 px","20 px","24 px","32 px","48 px","64 px"}, size, option)
+          .Label(labels::icon_size).OnChanged(resize).With(Frame{.width = 95}))
+      : View(SegmentedButton({"16", "20", "24", "32", "48", "64"}, size).OnChanged(resize));
+  auto tint = Chip(labels::icon_cinnabar, red).OnChanged([red](bool next) { red = next; })
+      .With(Foreground(red ? colors.on_primary : colors.secondary));
+  auto mode = Chip(labels::icon_details, details).OnChanged([details](bool next) { details = next; });
+  auto controls = compact
+      ? View(Column {
+          Row{std::move(category).With(Frame{.width = 135}), std::move(search).With(Grow())}.With(Spacing(8), center),
+          Row{std::move(dimensions), Spacer().With(Grow()), std::move(tint), std::move(mode)}.With(Spacing(6), center),
+        }.With(Spacing(6), stretch))
+      : View(Column {
+          Row {
+            Column{ink::Heading(labels::icon_title, family),
+                   Text(labels::icon_hint).With(Foreground(colors.on_surface_variant))}.With(Grow(), Spacing(5)),
+            std::move(search).With(Frame{.width = 300}),
+          }.With(center),
+          Row{std::move(category).With(Frame{.width = 185}), Spacer().With(Grow()), std::move(dimensions),
+              Text("px"), Spacer().With(Grow()), std::move(tint), std::move(mode)}.With(Spacing(10), center),
+        }.With(Spacing(short_window ? 6 : 16), stretch));
 
-  using Icons = ink::icons;
-  struct Entry {
-    const ImageResource& image;
-    StringResource label;
-    std::size_t group;
-  };
-  const Entry entries[] = {
-    {Icons::search, labels::search, 1}, {Icons::back, labels::icon_back, 1},
-    {Icons::reset, labels::reset_studio, 1}, {Icons::close, labels::close, 1},
-    {Icons::add, labels::icon_add, 1}, {Icons::copy, labels::icon_copy, 1},
-    {Icons::download, labels::icon_download, 1}, {Icons::trash, labels::icon_trash, 1},
-    {Icons::settings, labels::icon_settings, 2}, {Icons::check, labels::icon_check, 2},
-    {Icons::sun, labels::icon_sun, 2}, {Icons::moon, labels::icon_moon, 2},
-    {Icons::home, labels::icon_home, 2}, {Icons::folder, labels::icon_folder, 2},
-    {Icons::bell, labels::icon_bell, 2}, {Icons::bookmark, labels::icon_bookmark, 2},
-    {Icons::brush, labels::icon_brush, 3}, {Icons::seal, labels::icon_seal, 3},
-    {Icons::mountain, labels::icon_mountain, 3}, {Icons::bamboo, labels::icon_bamboo, 3},
-    {Icons::boat, labels::icon_boat, 3}, {Icons::lotus, labels::icon_lotus, 3},
-    {Icons::plum, labels::icon_plum, 3}, {Icons::fan, labels::icon_fan, 3},
-  };
   auto style = UseEnvironment<IconButtonStyle>();
-  style.normal = {.foreground = red ? colors.secondary : colors.primary};
+  const auto pigment = red ? colors.secondary : colors.primary;
+  style.normal = {.foreground = pigment};
   style.icon_size = sizes[size];
   style.minimum_interactive_size = 64;
-  // Crossing several cells should not leave a trail of concurrent fade animations.
   auto feedback = theme.interactions.indication;
   if (feedback.hover) {
     feedback.hover->enter = SnapSpec{};
     feedback.hover->exit = SnapSpec{};
   }
-  const auto lowercase = [](std::string text) {
-    for (char& c : text) {
-      if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    }
-    return text;
-  };
-  const auto term = lowercase(query->text);
-  const float width = UseWindow().ClientSize().width;
-  const auto columns = !wide ? 3U : (width >= 1120 && group == 0 ? 6U : 4U);
-  std::vector<View> rows, cells;
-  const auto finish_row = [&] {
-    while (cells.size() < columns) cells.push_back(Spacer().With(Grow()));
-    if (!rows.empty()) rows.push_back(Divider());
-    rows.push_back(Row(std::move(cells)).With(center));
-    cells.clear();
-  };
   const auto& type = theme.typography;
   const TextStyle title{Font::FromFamily(type.family, type.body_medium), colors.on_surface};
   const TextStyle code{Font::FromFamily(FontFamily::Monospace(), 12.0F), colors.on_surface_variant};
   const float caption = IconCaption::label_height + (wide ? IconCaption::code_height : 0);
-  const Frame cell{.height = style.minimum_interactive_size + caption + 20};
-  const Padding inset(EdgeInsets{10, 0, 10 + caption, 0});
-  for (const auto& entry : entries) {
-    const auto label = UseString(entry.label);
-    if (group != 0 && group != entry.group) continue;
-    const auto key = entry.image.Key();
-    const std::string name(key.substr(key.rfind('/') + 1));
-    const auto symbol = "ink::icons::" + name;
-    const auto& candidate = term.find(':') == std::string::npos ? name : symbol;
-    if (candidate.find(term) == std::string::npos && lowercase(label).find(term) == std::string::npos) continue;
-    auto button = IconButton(entry.image, label).OnClick([clipboard, tasks, toast, symbol] {
-      if (!clipboard) {
-        toast.Show(labels::copy_failed);
+  const float height = style.minimum_interactive_size + caption + 20;
+  const auto copied = UseString(labels::icon_copied);
+  const bool inspect = details;
+  const auto surface = UseEnvironment<DialogStyle>().surface;
+  const float preview_size = short_window ? 64.0F : 104.0F;
+  const auto tile = [=](const Match& item) {
+    const auto& entry = *item.entry;
+    const auto symbol = std::string("ink::icons::") + entry.name;
+    auto button = IconButton(entry.image, item.label).OnClick([=] {
+      if (!inspect) {
+        copy(symbol, symbol);
         return;
       }
-      // Browser clipboard writes must start inside the click handler.
-      tasks.Launch(ReportIconCopy(clipboard->WriteItemAsync({.text = symbol}), toast, symbol));
+      dialog.Show([=](DialogContext panel) {
+        return Column {
+          Row{Text(item.label).With(Grow()), IconButton(ink::icons::close, labels::close)
+              .OnClick([panel] { panel.Dismiss(); })}.With(center),
+          Image(entry.image).Tint(pigment).With(Frame{.width = preview_size, .height = preview_size}),
+          Text(symbol).Style(code),
+          Flow{
+            Button(labels::icon_name).OnClick([=] { copy(symbol, symbol); }),
+            Button(labels::icon_source).OnClick([=] { copy(entry.svg, copied); }).With(ink::Outlined{}),
+            Button(labels::icon_export).OnClick([=] { save(entry); }).With(ink::Outlined{}),
+          }.With(Spacing(8)),
+        }.With(Frame{.width = 446}, Padding(18), Spacing(short_window ? 6 : 12), center, surface);
+      });
     });
-    if (!wide) button = std::move(button).With(Tooltip(symbol));
-    cells.push_back(std::move(button)
-        .With(Grow(), cell, inset, feedback, IconCaption{label, wide ? symbol : "", title, code}).Key(name));
-    if (cells.size() == columns) finish_row();
-  }
-  if (!cells.empty()) finish_row();
-  if (rows.empty()) rows.push_back(Text(labels::no_icons).With(Padding(24.0F)));
+    return std::move(button)
+        .With(Padding(EdgeInsets{10, 0, 10 + caption, 0}), feedback,
+              IconCaption{item.label, wide ? symbol : "", title, code}).Key(entry.name);
+  };
   auto paper = UseEnvironment<MenuStyle>().surface;
   paper.shadow.reset();
-  auto grid = Column(std::move(rows)).With(stretch, paper);
+  // Recreate the viewport only when filtering. Resize, tint and inspect keep the scroll position.
+  View grid = matches.empty() ? View(Text(labels::no_icons).With(Padding(20)))
+      : View(VirtualGrid(std::move(matches), tile)
+          .Columns(GridColumns::Adaptive(wide ? 173.0F : 105.0F))
+          .RowExtent(height).CacheExtent(0)
+          .With(paper, ScrollBar()).Key(std::to_string(group.Get()) + ":" + term));
   return Column {
-    wide ? View(Row{std::move(header).With(Grow()), std::move(search).With(Frame{.width = 300.0F})}.With(center))
-         : View(Column{std::move(header), std::move(search)}.With(Spacing(14.0F), stretch)),
-    wide ? View(Row{std::move(categories), Spacer().With(Grow()), std::move(dimensions),
-                    Spacer().With(Grow()), std::move(tints)}.With(center))
-         : View(Flow{std::move(categories), std::move(dimensions), std::move(tints)}.With(Spacing(10.0F), center)),
-    ProvideEnvironment(style, std::move(grid)),
-  }.With(Spacing(20.0F), stretch);
+    std::move(controls),
+    ProvideEnvironment(style, std::move(grid).With(Grow())),
+  }.With(Spacing(short_window ? 6 : 16), stretch, Grow(),
+         Padding(EdgeInsets::Symmetric(wide ? 48.0F : 16.0F, short_window ? 6.0F : 18.0F)));
 }
 
 [[huxerui::composable]]
@@ -547,11 +619,12 @@ View Gallery(Appearance appearance) {
   const auto popup_target = UseViewHandle();
   const auto menu_target = UseViewHandle();
   const auto show = [&](View content) -> View {
+    // The virtual grid needs bounded height and owns its scroll gestures.
     return Column {
       GalleryHeader(wide, family, page, appearance.dark),
-      ScrollView {
+      page == 4 ? std::move(content) : View(ScrollView {
         Column{std::move(content)}.With(Padding(EdgeInsets::Symmetric(wide ? 48.0F : 20.0F, 24.0F)), stretch),
-      }.FillViewport().With(Grow(), ScrollBar()).Key(static_cast<std::size_t>(page)),
+      }.FillViewport().With(Grow(), ScrollBar()).Key(static_cast<std::size_t>(page))),
     }.With(stretch, SafeAreaPadding{}, Background(theme.colors.background));
   };
   if (page == 0) return show(Studio(wide, appearance, family, inscription, value, seal, page));

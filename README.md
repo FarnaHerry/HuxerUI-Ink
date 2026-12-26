@@ -38,7 +38,7 @@ In narrow windows the tabs move to a second row and the sun or moon button switc
 - **Basics** shows actions, editors, toggles, tabs, chips, selection and a slider linked to brush progress.
 - **More** shows numeric input, suggestions, range selection, progress and pickers. Select a material in the tree to change the breadcrumb and inline seal. Drag the seal to the drop area or drop plain text from another app on supported hosts.
 - **Overlays** demonstrates a confirmation dialog, bottom sheet, anchored popup, scrollable menu, toast and undo action.
-- **Icons** previews all 24 SVGs at 16, 24, 32 or 48 px in the current theme color or cinnabar. Filter by category, localized name or C++ name. Click anywhere in a cell to copy the full C++ name on hosts with clipboard support.
+- **Icons** previews 64 SVGs across eight categories at 16, 20, 24, 32, 48 or 64 px. Filter by localized name or C++ identifier. Click a cell to copy its C++ name. Turn on **Details** for a larger preview, SVG source copying and file export on supported hosts.
 
 Choose **Clear** in Basics to open the same confirmation dialog used by the menu.
 See the controls on [light paper](docs/images/ink-light.png) or [dark paper](docs/images/ink-dark.png).
@@ -116,6 +116,8 @@ No application hook, platform adapter or bundled texture is required.
 
 ## Ink icons
 
+[Browse and download the icons](https://farnaherry.github.io/HuxerUI-Ink/#icons) or [view all 64 in one image](docs/images/ink-catalog.png). The example uses a virtual grid so only visible rows need button views. Size and pigment controls change the preview. SVG export preserves the original 24 × 24 source.
+
 [![Ink icon gallery in dark mode](docs/images/ink-icons.png)](docs/images/ink-icons.png)
 
 The [24 × 24 SVG sources](resources/images) ship with the library. Both mcpp and CMake compile them into the application's HuxerUI resource package. Use `import Ink;` or include `<ink/ink.h>` to access the `ink::icons` image keys.
@@ -124,7 +126,14 @@ The [24 × 24 SVG sources](resources/images) ship with the library. Both mcpp an
 | --- | --- |
 | Actions | `search`, `back`, `reset`, `close`, `add`, `copy`, `download`, `trash` |
 | UI | `settings`, `check`, `sun`, `moon`, `home`, `folder`, `bell`, `bookmark` |
-| Art | `brush`, `seal`, `mountain`, `bamboo`, `boat`, `lotus`, `plum`, `fan` |
+| Navigation | `up`, `down`, `left`, `right`, `expand`, `collapse`, `menu`, `more` |
+| Editing | `edit`, `save`, `undo`, `redo`, `cut`, `paste`, `refresh`, `share` |
+| Files | `file`, `folder_open`, `upload`, `image`, `document`, `attachment` |
+| Status | `info`, `warning`, `error`, `help`, `visible`, `hidden` |
+| Window | `minimize`, `maximize`, `restore`, `fullscreen` |
+| Art | `brush`, `seal`, `mountain`, `bamboo`, `boat`, `lotus`, `plum`, `fan`, `pine`, `crane`, `koi`, `birds`, `pavilion`, `bridge`, `tea`, `scroll` |
+
+To update the icons, edit the SVGs and the [catalog](examples/preview/tools/catalog.mjs), then run `node examples/preview/tools/sync-icons.mjs`. This updates the public keys, localized labels and the example’s embedded SVG sources. The website build runs the same command with `--check` to catch stale files.
 
 Controls apply their own tint. Use `.Tint()` on a standalone image.
 

@@ -1,20 +1,10 @@
 ---
 import Landscape from '../components/Landscape.astro';
-import { readFileSync } from 'node:fs';
+import IconGallery from '../components/IconGallery.astro';
 
 const root = import.meta.env.BASE_URL;
 const demo = root + 'preview/';
 const github = 'https://github.com/FarnaHerry/HuxerUI-Ink';
-const icons = [
-  ['search','搜索'], ['back','返回'], ['reset','重置'], ['close','关闭'],
-  ['add','新增'], ['copy','复制'], ['download','下载'], ['trash','删除'],
-  ['settings','设置'], ['check','对勾'], ['sun','太阳'], ['moon','月亮'],
-  ['home','首页'], ['folder','文件夹'], ['bell','通知'], ['bookmark','书签'],
-  ['brush','毛笔'], ['seal','印章'], ['mountain','山水'], ['bamboo','竹叶'],
-  ['boat','帆舟'], ['lotus','莲花'], ['plum','梅枝'], ['fan','折扇'],
-].map(([name, label]) => ({
-  name, label, svg: readFileSync('../resources/images/' + name + '.svg', 'utf8')
-}));
 const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd HuxerUI-Ink\nmcpp run -p example_ink';
 ---
 <!doctype html>
@@ -78,17 +68,7 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
           <h2>笔触图标</h2>
           <a href={github + '/tree/main/resources/images'}>SVG 源文件 ↗</a>
         </div>
-        <p>点击图标，复制它在 C++ 中的名称。</p>
-        <div class="grid">
-          {icons.map(({name, label, svg}) =>
-            <button data-symbol={'ink::icons::' + name} title={'ink::icons::' + name}>
-              <span aria-hidden="true" set:html={svg}></span>
-              {label}
-              <code>{name}</code>
-            </button>
-          )}
-        </div>
-        <output aria-live="polite"></output>
+        <IconGallery />
       </section>
       <section id="start" class="wrap">
         <div class="heading">
@@ -136,21 +116,6 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
         if (event.key === 'ink.theme' || event.key === null) applyTheme(event.newValue);
       });
 
-      const status = document.querySelector('output')!;
-      let timer: number;
-      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-symbol]')) {
-        button.addEventListener('click', async () => {
-          const name = button.dataset.symbol!;
-          clearTimeout(timer);
-          try {
-            await navigator.clipboard.writeText(name);
-            status.textContent = '已复制 ' + name;
-          } catch {
-            status.textContent = name;
-          }
-          timer = window.setTimeout(() => status.textContent = '', 3000);
-        });
-      }
     </script>
   </body>
 </html>
@@ -208,18 +173,10 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
   section p {margin:.7rem 0 1.6rem;line-height:1.85;color:var(--muted)}
   iframe {display:block;width:100%;height:720px;height:clamp(510px,81dvh,800px);border:1px solid var(--rule);
     background:var(--surface);box-shadow:0 12px 34px #2c2b2110;border-radius:5px}
-  .grid {display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule)}
-  button {display:grid;justify-items:center;gap:.35rem;cursor:pointer;border:none;background:var(--surface);
-    padding:1.7rem 0;color:inherit;font:inherit}
-  button :global(svg) {width:2.25rem;height:2.25rem;fill:currentColor;margin-bottom:.4rem}
-  button code {color:var(--muted);font-size:.82rem}
-  output:not(:empty) {position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);padding:.8rem 1.3rem;
-    color:var(--paper);background:var(--ink);border-radius:4px;white-space:nowrap}
   pre {margin:0;overflow:auto;padding:1.6rem 2rem;background:#202923;color:#f7f5ee;border:1px solid var(--rule);line-height:1.9}
   footer {margin-top:5rem;padding:2rem 0;border-top:1px solid var(--rule);font-size:.9rem}
   @media (max-width:900px) {
     .scene {width:73%;right:-10%}
-    .grid {grid-template-columns:repeat(4,1fr)}
   }
   @media (max-width:720px) {
     .brand span {display:none}
@@ -232,7 +189,6 @@ const command = 'git clone https://github.com/FarnaHerry/HuxerUI-Ink.git\ncd Hux
     .intro {font-size:1rem}
     .links {margin-top:1.3rem}
     section {padding-top:2.5rem}
-    .grid {grid-template-columns:repeat(3,1fr)}
     iframe {width:100vw;margin-left:-5vw;border-inline:0;border-radius:0}
     pre {padding:1rem}
   }

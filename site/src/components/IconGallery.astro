@@ -1,0 +1,205 @@
+---
+import { readFileSync } from 'node:fs';
+import { groups } from '../../../examples/preview/tools/catalog.mjs';
+
+const icons = groups.flatMap(([group, , , entries]) =>
+  entries.map(([name, label, en]) => ({
+    name, label, en, group,
+    svg: readFileSync('../resources/images/' + name + '.svg', 'utf8')
+      .replace('<svg ', '<svg id="ink-' + name + '" aria-hidden="true" '),
+  }))
+);
+const tabs = [['all','全部',icons.length], ...groups.map(([id, label, , items]) => [id, label, items.length])];
+---
+<div id="catalog" data-root={import.meta.env.BASE_URL + 'icons/'}>
+  <div class="tools">
+    <input type="search" placeholder="搜索图标或 C++ 名称" aria-label="搜索图标" />
+    <div class="sizes" role="group" aria-label="图标尺寸">
+      {[16,20,24,32,48,64].map(size =>
+        <button data-size={size} aria-label={size+' px'} aria-pressed={size === 32}>{size}</button>)}
+      <span>px</span>
+    </div>
+    <button id="pigment" aria-pressed="false">朱砂</button>
+    <button id="inspect" aria-pressed="false">详情</button>
+  </div>
+  <div class="groups" role="group" aria-label="图标分类">
+    {tabs.map(([id,label,count]) =>
+      <button data-filter={id} aria-pressed={id === 'all'}>{label} <small>{count}</small></button>)}
+  </div>
+  <p id="hint">点击图标复制 C++ 名称，开启「详情」可放大预览、复制或下载 SVG。</p>
+  <div class="grid">
+    {icons.map(({name, label, en, group, svg}) =>
+      <button data-symbol={'ink::icons::' + name} data-name={name} data-label={label}
+          data-group={group} data-en={en} title={'ink::icons::' + name}>
+        <span set:html={svg}></span>
+        {label}
+        <code>{name}</code>
+      </button>
+    )}
+  </div>
+  <p id="empty" hidden>没有匹配的图标。请更换分类或搜索词。</p>
+  <output aria-live="polite"></output>
+  <dialog aria-labelledby="icon-title" closedby="any">
+    <form method="dialog"><h1 id="icon-title"></h1><button>关闭</button></form>
+    <svg class="sample" viewBox="0 0 24 24" aria-hidden="true"><use/></svg>
+    <code id="symbol"></code>
+    <div class="actions">
+      <button id="copy-name" autofocus>复制 C++</button>
+      <button id="copy-svg">复制 SVG</button>
+      <a download>下载 SVG</a>
+    </div>
+    <output aria-live="polite"></output>
+  </dialog>
+</div>
+<script>
+  const root = document.querySelector<HTMLElement>('#catalog')!;
+  const grid = root.querySelector<HTMLElement>('.grid')!;
+  const search = root.querySelector('input')!;
+  const cells = [...grid.querySelectorAll<HTMLButtonElement>('[data-symbol]')];
+  const filters = [...root.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+  const inspect = root.querySelector<HTMLButtonElement>('#inspect')!;
+  const dialog = root.querySelector('dialog')!;
+  const download = dialog.querySelector('a')!;
+  const source = dialog.querySelector<HTMLButtonElement>('#copy-svg')!;
+  const symbol = dialog.querySelector('code')!;
+  let group = 'all';
+  let svg = '';
+
+  function filter() {
+    const query = search.value.trim().toLowerCase();
+    const counts = new Map<string, number>();
+    let total = 0;
+    for (const cell of cells) {
+      const {symbol, label, en, group: id} = cell.dataset;
+      const match = [symbol!, label!, en!].some(text => text.toLowerCase().includes(query));
+      if (match) {
+        total++;
+        counts.set(id!, (counts.get(id!) || 0) + 1);
+      }
+      cell.hidden = !match || (group !== 'all' && group !== id);
+    }
+    counts.set('all', total);
+    for (const button of filters) {
+      const id = button.dataset.filter!;
+      button.setAttribute('aria-pressed', String(id === group));
+      button.querySelector('small')!.textContent = String(counts.get(id) || 0);
+    }
+    grid.hidden = !counts.get(group);
+    root.querySelector<HTMLElement>('#empty')!.hidden = !grid.hidden;
+  }
+  search.addEventListener('input', filter);
+  for (const button of filters) {
+    button.onclick = () => { group = button.dataset.filter!; filter(); };
+  }
+  const sizes = root.querySelectorAll<HTMLButtonElement>('[data-size]');
+  for (const button of sizes) {
+    button.onclick = () => {
+      for (const size of sizes) size.setAttribute('aria-pressed', String(size === button));
+      root.style.setProperty('--size', button.dataset.size + 'px');
+    };
+  }
+  const pigment = root.querySelector<HTMLButtonElement>('#pigment')!;
+  pigment.onclick = () => pigment.setAttribute('aria-pressed', String(root.classList.toggle('red')));
+  inspect.onclick = () => {
+    const enabled = inspect.getAttribute('aria-pressed') !== 'true';
+    inspect.setAttribute('aria-pressed', String(enabled));
+    root.querySelector('#hint')!.textContent = enabled
+      ? '点击图标查看详情。关闭「详情」可恢复一键复制。'
+      : '点击图标复制 C++ 名称，开启「详情」可放大预览、复制或下载 SVG。';
+  };
+  async function copy(text: string, message: string) {
+    const status = (dialog.open ? dialog : root).querySelector('output')!;
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = '已复制 ' + message;
+    } catch {
+      status.textContent = '无法访问剪贴板，请手动复制或下载 SVG。';
+    }
+    const notice = status.textContent;
+    window.setTimeout(() => {
+      if (status.textContent === notice) status.textContent = '';
+    }, 2500);
+  }
+  grid.addEventListener('click', async event => {
+    const cell = (event.target as Element).closest<HTMLButtonElement>('[data-symbol]');
+    if (!cell) return;
+    const name = cell.dataset.name!;
+    const key = cell.dataset.symbol!;
+    if (inspect.getAttribute('aria-pressed') !== 'true') return copy(key, key);
+    symbol.textContent = key;
+    dialog.querySelector('h1')!.textContent = cell.dataset.label!;
+    dialog.querySelector('use')!.setAttribute('href', '#ink-' + name);
+    download.href = root.dataset.root + name + '.svg';
+    download.download = name + '.svg';
+    source.disabled = true;
+    dialog.querySelector('output')!.textContent = '';
+    dialog.showModal();
+    const url = download.href;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw Error();
+      const text = await response.text();
+      if (url === download.href) {
+        svg = text;
+        source.disabled = false;
+      }
+    } catch {
+      if (url === download.href) dialog.querySelector('output')!.textContent = 'SVG 源文件加载失败';
+    }
+  });
+  dialog.querySelector<HTMLButtonElement>('#copy-name')!.onclick = () => copy(symbol.textContent!, symbol.textContent!);
+  source.onclick = () => copy(svg, 'SVG');
+</script>
+<style>
+  #catalog {--pigment:var(--ink);--size:32px;margin-top:1.5rem}
+  #catalog.red {--pigment:var(--red)}
+  .tools,.groups,.actions,form,.sizes {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+  .tools {gap:.8rem}
+  input {flex:1 1 15rem;min-width:0;background:var(--surface);border:1px solid var(--rule);color:var(--ink);
+    font:inherit;padding:.65rem .9rem;border-radius:3px}
+  button,a {border:1px solid transparent;border-radius:3px;background:transparent;font:inherit;
+    color:inherit;cursor:pointer;min-height:2.45rem;padding:.35rem .68rem;text-decoration:none}
+  button:hover,a:hover {color:var(--red)}
+  :focus-visible {outline:2px solid var(--red);outline-offset:2px}
+  .tools>button,.actions>*,form button {border-color:var(--rule)}
+  .sizes {gap:.1rem;color:var(--muted);font: .94rem monospace}
+  .sizes button {padding-inline:.55rem}
+  .sizes span {margin:0 .4rem}
+  .groups {gap:.25rem;margin-top:1rem;padding-bottom:.8rem;border-bottom:1px solid var(--rule)}
+  small {font: .8rem monospace;opacity:.8}
+  #pigment {color:var(--red)}
+  button[aria-pressed="true"],#copy-name {background:var(--ink);color:var(--paper)}
+  #pigment[aria-pressed="true"] {background:var(--red);color:var(--paper)}
+  p {color:var(--muted);font-size:.94rem;line-height:1.7;margin:1rem 0}
+  .grid:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));
+    background:var(--paper);border:1px solid var(--rule)}
+  .grid button:not([hidden]) {display:grid;justify-items:center;gap:.24rem;border:0;border-radius:0;
+    box-shadow:inset -1px -1px var(--rule);background:var(--surface);padding:.8rem 0 1rem;
+    content-visibility:auto;contain-intrinsic-size:auto none auto 116px}
+  .grid button:hover {background:var(--paper)}
+  .grid button:focus-visible {outline-offset:-3px}
+  .grid span {height:64px;display:grid;place-items:center;color:var(--pigment)}
+  .grid :global(svg) {width:var(--size);height:var(--size);fill:currentColor}
+  .grid code {color:var(--muted);font-size:.82rem}
+  #empty {padding:3rem;text-align:center}
+  #catalog>output:not(:empty) {position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);
+    width:max-content;max-width:94%;padding:.8rem 1.3rem;color:var(--paper);background:var(--ink);border-radius:4px}
+  dialog {width:min(94%,28rem);max-width:94%;background:var(--surface);color:var(--ink);border:1px solid var(--rule);
+    padding:1.5rem;border-radius:5px;text-align:center}
+  dialog:modal {overscroll-behavior:contain}
+  dialog::backdrop {background:#111b1b85;overflow:hidden;overscroll-behavior:contain}
+  form {justify-content:space-between}
+  form h1 {font:600 1.5rem var(--serif);margin:0}
+  .sample {display:block;width:120px;height:120px;margin:2rem auto;fill:var(--pigment)}
+  .actions {justify-content:center;margin-top:1.5rem}
+  dialog output {display:block;min-height:1.5em;margin-top:.9rem;color:var(--red);font-size:.9rem}
+  button:disabled {opacity:.5;cursor:wait}
+  @media(max-width:720px) {
+    .grid:not([hidden]) {grid-template-columns:repeat(auto-fill,minmax(95px,1fr))}
+    .grid code {font-size:.73rem}
+    .tools {gap:.45rem}
+    .sizes {order:1;width:100%;justify-content:space-between}
+    .tools input {flex-basis:9rem}
+    .groups button {padding-inline:.45rem}
+  }
+</style>

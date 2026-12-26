@@ -1,6 +1,6 @@
 [在线体验](https://farnaherry.github.io/HuxerUI-Ink/) · [直接打开画室](https://farnaherry.github.io/HuxerUI-Ink/preview/)
 
-本次发布提供 HuxerUI 水墨主题的交互示例。可以在画室里调墨、题款、落印，切换明暗配色，也可以浏览基础控件、进阶控件、浮层和 24 枚 SVG 图标。
+本次发布提供 HuxerUI 水墨主题的交互示例。可以在画室里调墨、题款、落印，切换明暗配色，也可以浏览基础控件、进阶控件、浮层和 8 类共 64 枚 SVG 图标。
 
 | 平台 | 运行方式 |
 | --- | --- |
