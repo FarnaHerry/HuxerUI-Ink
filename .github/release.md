@@ -1,6 +1,13 @@
 [在线体验](https://farnaherry.github.io/HuxerUI-Ink/) · [直接打开画室](https://farnaherry.github.io/HuxerUI-Ink/preview/)
 
-本次发布提供 HuxerUI 水墨主题的交互示例。可以在画室里调墨、题款、落印，切换明暗配色，也可以浏览基础控件、进阶控件、浮层和 8 类共 64 枚 SVG 图标。
+## 0.1.1 更新
+
+- 图标库从 12 枚扩展到 [8 类共 64 枚 SVG 图标](https://farnaherry.github.io/HuxerUI-Ink/#icons)。支持分类搜索、六档尺寸、朱砂配色和放大预览。在详情中可复制 C++ 名称和 SVG 源码，支持文件导出的平台还可保存 SVG。
+- 图标页按可见区域加载按钮，减少快速滚动和悬停时的重复绘制。
+- 进度条加入干笔笔触，树形控件加入纸纹、淡墨选中背景和朱砂标记。
+- 适配 HuxerUI 0.9.7，修复在 Linux Wayland 下通过 mcpp 启动示例时任务栏图标缺失的问题。
+
+## 运行 Ink Preview
 
 | 平台 | 运行方式 |
 | --- | --- |

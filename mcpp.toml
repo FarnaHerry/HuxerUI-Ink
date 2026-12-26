@@ -1,6 +1,6 @@
 [package]
 name     = "Ink"
-version  = "0.1.0"
+version  = "0.1.1"
 standard = "c++23"
 description = "Light and dark ink-wash themes and brush controls for HuxerUI."
 license = "MIT"
