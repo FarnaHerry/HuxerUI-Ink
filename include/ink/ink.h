@@ -14,18 +14,30 @@ namespace ink {
 /// Ink brush icons for Image, IconButton, menu items and text fields.
 /// Use Image(ink::icons::brush).Tint(UseTheme().colors.primary) for a standalone icon.
 struct icons {
+  static const huxerui::ImageResource& add;
   static const huxerui::ImageResource& back;
   static const huxerui::ImageResource& bamboo;
+  static const huxerui::ImageResource& bell;
+  static const huxerui::ImageResource& boat;
+  static const huxerui::ImageResource& bookmark;
   static const huxerui::ImageResource& brush;
   static const huxerui::ImageResource& check;
   static const huxerui::ImageResource& close;
+  static const huxerui::ImageResource& copy;
+  static const huxerui::ImageResource& download;
+  static const huxerui::ImageResource& fan;
+  static const huxerui::ImageResource& folder;
+  static const huxerui::ImageResource& home;
+  static const huxerui::ImageResource& lotus;
   static const huxerui::ImageResource& moon;
   static const huxerui::ImageResource& mountain;
+  static const huxerui::ImageResource& plum;
   static const huxerui::ImageResource& reset;
   static const huxerui::ImageResource& seal;
   static const huxerui::ImageResource& search;
   static const huxerui::ImageResource& settings;
   static const huxerui::ImageResource& sun;
+  static const huxerui::ImageResource& trash;
 };
 
 /// Returns paper, ink and cinnabar tokens for the requested appearance.
@@ -69,6 +81,15 @@ struct BrushUnderline {
   void Configure(huxerui::ModifierContext& context) const;
 
   bool operator==(const BrushUnderline&) const = default;
+};
+
+/// Paints an ink wash behind selected TreeView content. Pass the same selection as TreeItemInfo.
+struct BrushTreeItem {
+  bool selected;
+
+  void Configure(huxerui::ModifierContext& context) const;
+
+  bool operator==(const BrushTreeItem&) const = default;
 };
 
 /// Adds a dry-ink outline to a labeled native checkbox. Use OnChanged to accept a proposal.

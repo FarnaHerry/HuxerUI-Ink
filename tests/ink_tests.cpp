@@ -125,6 +125,9 @@ void TestStyles() {
         const auto& popup = UseEnvironment<PopupStyle>();
         const auto& nav = UseEnvironment<NavigationBarStyle>();
         Check(tree.focus_indicator == c.secondary && tree.show_indent_guides, "Tree lost Ink guides or focus");
+        Check(std::holds_alternative<ImageFill>(tree.background.Get()), "Tree lost its paper background");
+        Check(std::holds_alternative<LinearGradient>(UseEnvironment<ProgressBarStyle>().indicator.Get()),
+              "Native progress bar lost its ink gradient");
         Check(tree.item_corner_radii == CornerRadii{7.0F} &&
               tree.item_corner_radii == UseEnvironment<SelectStyle>().item_corner_radii &&
               tree.item_corner_radii == UseEnvironment<ComboBoxStyle>().item_corner_radii &&
@@ -185,7 +188,7 @@ void TestTree() {
     expanded = UseState(true);
     selected = UseState(0);
     return ink::InkTheme(TreeView<int>({0}, [](int i) {
-      return Text(i ? "Ink" : "Materials").Key(i);
+      return Text(i ? "Ink" : "Materials").With(ink::BrushTreeItem{i == selected}).Key(i);
     }, [](int i) {
       return TreeItemInfo{.label = i ? "Ink" : "Materials", .expandable = !i, .expanded = !i && expanded,
                           .selected = i == selected};
@@ -200,9 +203,13 @@ void TestTree() {
   leaf.Tap();
   ui.Pump();
   Check(selected == 1, "Tree selection failed");
+  ui.PumpAndSettle();
+  Check(ImageCount(ui) == 2, "Tree must paint paper and a single selected wash");
   ui.Find(UiSelector::Key("disclosure")).Tap();
   ui.Pump();
   Check(!leaf.Exists() && selected == 1, "Disclosure changed selection or failed to collapse");
+  ui.PumpAndSettle();
+  Check(ImageCount(ui) == 1, "Collapsed tree kept the hidden selection wash");
   ui.Find(UiSelector::Text("Materials")).Tap();
   ui.Pump();
   Check(leaf.Exists(), "Single click did not expand the tree");

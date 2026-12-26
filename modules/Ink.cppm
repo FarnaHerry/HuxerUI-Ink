@@ -20,6 +20,7 @@ export namespace ink {
     using ink::BrushRangeSlider;
     using ink::BrushSlider;
     using ink::BrushSwitch;
+    using ink::BrushTreeItem;
     using ink::BrushUnderline;
     using ink::Heading;
     using ink::InkTheme;

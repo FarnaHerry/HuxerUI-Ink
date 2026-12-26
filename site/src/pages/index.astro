@@ -7,8 +7,11 @@ const demo = root + 'preview/';
 const github = 'https://github.com/FarnaHerry/HuxerUI-Ink';
 const icons = [
   ['search','搜索'], ['back','返回'], ['reset','重置'], ['close','关闭'],
+  ['add','新增'], ['copy','复制'], ['download','下载'], ['trash','删除'],
   ['settings','设置'], ['check','对勾'], ['sun','太阳'], ['moon','月亮'],
+  ['home','首页'], ['folder','文件夹'], ['bell','通知'], ['bookmark','书签'],
   ['brush','毛笔'], ['seal','印章'], ['mountain','山水'], ['bamboo','竹叶'],
+  ['boat','帆舟'], ['lotus','莲花'], ['plum','梅枝'], ['fan','折扇'],
 ].map(([name, label]) => ({
   name, label, svg: readFileSync('../resources/images/' + name + '.svg', 'utf8')
 }));

@@ -424,6 +424,10 @@ void SetIndicators(ThemeDefinition& definition, const ThemeSpec& theme) {
       .track_color = track,
       .indeterminate_track_color = track,
       .indicator_color = c.secondary,
+      .track_gap = 1.5F,
+      .indeterminate_motion = ProgressCircleIndeterminateMotion::PulsingArc,
+      .minimum_indeterminate_arc_fraction = 0.12F,
+      .maximum_indeterminate_arc_fraction = 0.65F,
       .animation_duration = motion.reduced_motion ? 0.0 : 0.9,
   };
   definition.Set(circle);
@@ -435,7 +439,10 @@ void SetIndicators(ThemeDefinition& definition, const ThemeSpec& theme) {
   definition.Set(ProgressBarStyle{
       .height = 5.0F,
       .track_color = track,
-      .indicator = c.primary,
+      .indicator = LinearGradient{.stops = {{0, c.primary}, {0.65F, Fade(c.primary, 0.9F)},
+                                            {1, Fade(c.primary, 0.48F)}}},
+      .corner_radius = 1.0F,
+      .track_gap = 2.0F,
       .animation_duration = motion.reduced_motion ? 0.0 : 1.2,
   });
 }
@@ -450,16 +457,18 @@ void SetNavigation(ThemeDefinition& definition, const ThemeSpec& theme) {
   const auto paper = MarkFill(Mark::Paper, c.surface);
   const auto selection = Timing(motion, motion.responsive);
   definition.Set(TreeViewStyle{
+      .background = paper,
       .foreground = c.on_surface,
       .disabled_foreground = disabled,
-      .selected_background = Fade(c.primary, 0.14F),
-      .active_background = Fade(c.on_surface, 0.07F),
+      .selected_background = Fade(c.secondary, 0.11F),
+      .active_background = Fade(c.on_surface, 0.05F),
       .focus_indicator = c.secondary,
-      .indent_guide = line,
+      .indent_guide = Fade(c.secondary, 0.32F),
       .show_indent_guides = true,
       .item_extent = 34.0F,
       .item_spacing = 2.0F,
       .item_inset = 4.0F,
+      .indicator_size = 16.0F,
       .item_corner_radii = CornerRadii{theme.shapes.small},
       .disclosure_motion = TweenSpec{motion.reduced_motion ? 0.0 : motion.fast, motion.standard},
       .indication = theme.interactions.indication,
@@ -646,6 +655,12 @@ void Outlined::Configure(huxerui::ModifierContext& context) const {
   const auto& theme = context.GetEnvironment<ThemeSpec>();
   context.Apply(Background(MarkFill(Mark::Outline, theme.colors.on_surface)),
                 Foreground(theme.colors.on_surface), theme.interactions.indication);
+}
+
+void BrushTreeItem::Configure(huxerui::ModifierContext& context) const {
+  if (!selected) return;
+  const auto& colors = context.GetEnvironment<ThemeSpec>().colors;
+  context.Apply(Background(MarkFill(Mark::Wash, colors.primary, 0.16F)));
 }
 
 [[huxerui::composable]]

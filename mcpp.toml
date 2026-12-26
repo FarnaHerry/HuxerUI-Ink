@@ -21,11 +21,11 @@ resources = "resources"
 cpp_modules_gen = true
 
 [dependencies]
-huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "04772170e202ecf8aa80b0550edc850df242a36d" }
+huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "7be80e975e3318e239bf64181d638c5c46a591ff" }
 
 [dev-dependencies]
 # Keep the windowless UI runner out of application builds.
-huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "04772170e202ecf8aa80b0550edc850df242a36d", features = ["testing"] }
+huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "7be80e975e3318e239bf64181d638c5c46a591ff", features = ["testing"] }
 
 [targets.ink]
 kind = "lib"

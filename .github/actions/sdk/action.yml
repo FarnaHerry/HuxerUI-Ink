@@ -1,4 +1,4 @@
-name: Install HuxerUI 0.9.6
+name: Install HuxerUI 0.9.7
 description: Select the host SDK and verify its archive before extraction
 runs:
   using: composite
@@ -9,20 +9,20 @@ runs:
         case "$RUNNER_OS-$RUNNER_ARCH" in
           Linux-X64)
             host=linux-x86_64
-            digest=4e0d1fce65c7492829b25dd7c0dd693354e72329067a33a8957274700956a05a ;;
+            digest=0edd16053915db22cb3318858ddaae95739868dc01856fad5ad91be1adf7b930 ;;
           Windows-X64)
             host=windows-x86_64
-            digest=118190f0120c74bfa5f393bf20c65422590a62b331fdd1fa56a25aa9ba731d75 ;;
+            digest=6620a2dd0ae852ee0f20e906c2b7b51047181a74c084b3b7e1d9c6bba56c5f10 ;;
           macOS-ARM64)
             host=macos-arm64
-            digest=5040646087e3e671e52e19067fb62bdb2e1d7bcbb370e7bfff2362cc4b52ad15 ;;
+            digest=b2b44622753ec6dbb45c3fb744ebb0c69a88bb29ac0cf061a078fcef7dbd75ab ;;
           *) echo "Unsupported SDK host" >&2; exit 1 ;;
         esac
         cd "$RUNNER_TEMP"
-        root=huxerui-sdk-0.9.6-$host
+        root=huxerui-sdk-0.9.7-$host
         archive=$root.tar.gz
         if [[ "$RUNNER_OS" == Windows ]]; then archive=$root.zip; fi
-        curl -fLsS --retry 3 "https://github.com/HuxerUI/HuxerUI/releases/download/v0.9.6/$archive" -o "$archive"
+        curl -fLsS --retry 3 "https://github.com/HuxerUI/HuxerUI/releases/download/v0.9.7/$archive" -o "$archive"
         [[ "$(cmake -E sha256sum "$archive" | cut -d" " -f1)" == "$digest" ]] || { echo "SDK checksum mismatch" >&2; exit 1; }
         cmake -E tar xf "$archive"
         test -d "$root/include/huxerui"

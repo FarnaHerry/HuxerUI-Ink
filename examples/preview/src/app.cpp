@@ -15,6 +15,7 @@ import Ink;
 
 #include <chrono>
 #include <cmath>
+#include <coroutine>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -72,18 +73,25 @@ View Materials(bool wide, FontFamily family) {
   const std::vector<std::string> names{
       UseString(labels::materials), UseString(labels::tag_ink), UseString(labels::tag_paper), UseString(labels::tag_seal),
   };
-  auto tree = TreeView<std::size_t>({0}, [names](std::size_t i) {
-    return Text(names[i]).Key(i);
+  auto style = UseEnvironment<TreeViewStyle>();
+  style.selected_background = Color::Transparent();
+  auto tree = TreeView<std::size_t>({0}, [names, selected, pigment = colors.on_surface, seal = colors.secondary](std::size_t i) {
+    static const ImageResource icons[]{ink::icons::folder, ink::icons::brush, ink::icons::bookmark, ink::icons::seal};
+    const bool current = i == selected;
+    return Row {
+      Image(icons[i]).Tint(current ? seal : pigment).With(Frame{.width = 19, .height = 19}),
+      Text(names[i]).With(Grow()),
+      current ? View(Image(ink::icons::check).Tint(seal).With(Frame{.width = 18, .height = 18})) : View{},
+    }.With(Frame{.height = 32}, Padding(EdgeInsets::Symmetric(10, 0)), Spacing(9),
+           CrossAlign(CrossAxisAlignment::Center), ink::BrushTreeItem{current}).Key(i);
   }, [names, expanded, selected](std::size_t i) {
     return TreeItemInfo{.label = names[i], .expandable = i == 0, .expanded = i == 0 && expanded,
                         .selected = i == selected};
   }).Children([](std::size_t) { return std::vector<std::size_t>{1, 2, 3}; })
-      .Disclosure([seal = colors.secondary](bool open) {
-        return Canvas([open, seal](PaintContext& paint, Size size) {
-          const float x = size.width / 2, y = size.height / 2;
-          paint.DrawLine({0, y}, {size.width, y}, seal, StrokeStyle{.width = 1.5F});
-          if (!open) paint.DrawLine({x, 0}, {x, size.height}, seal, StrokeStyle{.width = 1.5F});
-        });
+      .Style(style)
+      .Disclosure([seal = colors.secondary, motion = style.disclosure_motion](bool open) {
+        return Image(ink::icons::back).Tint(seal)
+            .With(Frame{.width = 16, .height = 16}, Rotation{AnimateTo(open ? 270.0F : 180.0F, motion)});
       })
       .ExpandOnSingleClick()
       .OnExpandedChanged([expanded](std::size_t, bool open) { expanded = open; })
@@ -160,7 +168,7 @@ View MoreControls(bool wide, FontFamily family) {
         }),
     Row {
       ProgressCircle(end),
-      ProgressBar(end).With(Grow()),
+      ink::BrushProgress(end).With(Grow()),
       ProgressCircle(),
     }.With(Spacing(16.0F), CrossAlign(CrossAxisAlignment::Center)),
     ink::BrushSlider(start).With(Enabled(false)),
@@ -281,9 +289,53 @@ View Studio(bool wide, Appearance appearance, FontFamily family, Inscription ins
   }.With(Spacing(36.0F), stretch);
 }
 
+Task<void> ReportIconCopy(Task<bool> written, ToastHandle toast, std::string symbol) {
+  if (co_await std::move(written)) toast.Show(symbol);
+  else toast.Show(labels::copy_failed);
+}
+
+// Keep each sample a single focusable button, including the two caption lines.
+struct IconCaption {
+  class Extension;
+  static constexpr float label_height = 22;
+  static constexpr float code_height = 19;
+  std::string label;
+  std::string symbol;
+  TextStyle title;
+  TextStyle code;
+
+  bool operator==(const IconCaption&) const = default;
+};
+
+class IconCaption::Extension final : public NodeExtension {
+public:
+  Extension(ViewNode&, const IconCaption& caption) : caption_(caption) {}
+
+  void Update(ViewNode&, const IconCaption& caption) {
+    if (caption_ == caption) return;
+    caption_ = caption;
+    InvalidatePaint(PaintInvalidation::Content);
+  }
+
+  void PaintAboveContent(const ViewNode& node, PaintContext& paint) const override {
+    const auto bounds = node.ContentBounds();
+    const float top = bounds.y + bounds.height;
+    const TextLayoutOptions center{.align = TextAlign::Center, .vertical_align = TextVerticalAlign::Center,
+                                   .wrap = TextWrap::NoWrap};
+    paint.DrawText({bounds.x, top, bounds.width, label_height}, caption_.label, caption_.title, center);
+    if (!caption_.symbol.empty()) {
+      paint.DrawText({bounds.x, top + label_height, bounds.width, code_height}, caption_.symbol, caption_.code, center);
+    }
+  }
+
+private:
+  IconCaption caption_;
+};
+
 [[huxerui::composable]]
 View IconGallery(bool wide, FontFamily family) {
-  const auto& colors = UseTheme().colors;
+  const auto& theme = UseTheme();
+  const auto& colors = theme.colors;
   const auto center = CrossAlign(CrossAxisAlignment::Center);
   const auto stretch = CrossAlign(CrossAxisAlignment::Stretch);
   const auto query = UseState(TextEditingValue{});
@@ -291,6 +343,7 @@ View IconGallery(bool wide, FontFamily family) {
   const auto size = UseState<std::size_t>(2);
   const auto red = UseState(false);
   const auto clipboard = UseApplication().Clipboard();
+  const auto tasks = UseTaskScope();
   const auto toast = UseToast();
   auto search = TextField(query).LeadingIcon(ink::icons::search)
       .Placeholder(labels::icon_search)
@@ -327,21 +380,36 @@ View IconGallery(bool wide, FontFamily family) {
   const Entry entries[] = {
     {Icons::search, labels::search, 1}, {Icons::back, labels::icon_back, 1},
     {Icons::reset, labels::reset_studio, 1}, {Icons::close, labels::close, 1},
+    {Icons::add, labels::icon_add, 1}, {Icons::copy, labels::icon_copy, 1},
+    {Icons::download, labels::icon_download, 1}, {Icons::trash, labels::icon_trash, 1},
     {Icons::settings, labels::icon_settings, 2}, {Icons::check, labels::icon_check, 2},
     {Icons::sun, labels::icon_sun, 2}, {Icons::moon, labels::icon_moon, 2},
+    {Icons::home, labels::icon_home, 2}, {Icons::folder, labels::icon_folder, 2},
+    {Icons::bell, labels::icon_bell, 2}, {Icons::bookmark, labels::icon_bookmark, 2},
     {Icons::brush, labels::icon_brush, 3}, {Icons::seal, labels::icon_seal, 3},
     {Icons::mountain, labels::icon_mountain, 3}, {Icons::bamboo, labels::icon_bamboo, 3},
+    {Icons::boat, labels::icon_boat, 3}, {Icons::lotus, labels::icon_lotus, 3},
+    {Icons::plum, labels::icon_plum, 3}, {Icons::fan, labels::icon_fan, 3},
   };
   auto style = UseEnvironment<IconButtonStyle>();
   style.normal = {.foreground = red ? colors.secondary : colors.primary};
   style.icon_size = sizes[size];
-  style.state_layer_size = 64;
   style.minimum_interactive_size = 64;
-  auto term = query->text;
-  for (char& c : term) {
-    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+  // Crossing several cells should not leave a trail of concurrent fade animations.
+  auto feedback = theme.interactions.indication;
+  if (feedback.hover) {
+    feedback.hover->enter = SnapSpec{};
+    feedback.hover->exit = SnapSpec{};
   }
-  const auto columns = wide ? 4U : 3U;
+  const auto lowercase = [](std::string text) {
+    for (char& c : text) {
+      if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    }
+    return text;
+  };
+  const auto term = lowercase(query->text);
+  const float width = UseWindow().ClientSize().width;
+  const auto columns = !wide ? 3U : (width >= 1120 && group == 0 ? 6U : 4U);
   std::vector<View> rows, cells;
   const auto finish_row = [&] {
     while (cells.size() < columns) cells.push_back(Spacer().With(Grow()));
@@ -349,6 +417,12 @@ View IconGallery(bool wide, FontFamily family) {
     rows.push_back(Row(std::move(cells)).With(center));
     cells.clear();
   };
+  const auto& type = theme.typography;
+  const TextStyle title{Font::FromFamily(type.family, type.body_medium), colors.on_surface};
+  const TextStyle code{Font::FromFamily(FontFamily::Monospace(), 12.0F), colors.on_surface_variant};
+  const float caption = IconCaption::label_height + (wide ? IconCaption::code_height : 0);
+  const Frame cell{.height = style.minimum_interactive_size + caption + 20};
+  const Padding inset(EdgeInsets{10, 0, 10 + caption, 0});
   for (const auto& entry : entries) {
     const auto label = UseString(entry.label);
     if (group != 0 && group != entry.group) continue;
@@ -356,23 +430,25 @@ View IconGallery(bool wide, FontFamily family) {
     const std::string name(key.substr(key.rfind('/') + 1));
     const auto symbol = "ink::icons::" + name;
     const auto& candidate = term.find(':') == std::string::npos ? name : symbol;
-    if (candidate.find(term) == std::string::npos && label.find(term) == std::string::npos) continue;
-    cells.push_back(Column {
-      IconButton(entry.image, label)
-          .With(Tooltip(symbol))
-          .OnClick([clipboard, toast, symbol] {
-            if (clipboard && clipboard->WriteText(symbol)) toast.Show(symbol);
-            else toast.Show(labels::copy_failed);
-          }),
-      Text(label).With(Foreground(colors.on_surface)),
-      wide ? View(Text(symbol).Style({Font::FromFamily(FontFamily::Monospace(), 12.0F), colors.on_surface_variant}))
-           : View{},
-    }.With(Grow(), center, Spacing(3.0F), Padding(EdgeInsets::Symmetric(0, 10.0F))).Key(name));
+    if (candidate.find(term) == std::string::npos && lowercase(label).find(term) == std::string::npos) continue;
+    auto button = IconButton(entry.image, label).OnClick([clipboard, tasks, toast, symbol] {
+      if (!clipboard) {
+        toast.Show(labels::copy_failed);
+        return;
+      }
+      // Browser clipboard writes must start inside the click handler.
+      tasks.Launch(ReportIconCopy(clipboard->WriteItemAsync({.text = symbol}), toast, symbol));
+    });
+    if (!wide) button = std::move(button).With(Tooltip(symbol));
+    cells.push_back(std::move(button)
+        .With(Grow(), cell, inset, feedback, IconCaption{label, wide ? symbol : "", title, code}).Key(name));
     if (cells.size() == columns) finish_row();
   }
   if (!cells.empty()) finish_row();
   if (rows.empty()) rows.push_back(Text(labels::no_icons).With(Padding(24.0F)));
-  auto grid = Column(std::move(rows)).With(stretch, UseEnvironment<MenuStyle>().surface);
+  auto paper = UseEnvironment<MenuStyle>().surface;
+  paper.shadow.reset();
+  auto grid = Column(std::move(rows)).With(stretch, paper);
   return Column {
     wide ? View(Row{std::move(header).With(Grow()), std::move(search).With(Frame{.width = 300.0F})}.With(center))
          : View(Column{std::move(header), std::move(search)}.With(Spacing(14.0F), stretch)),
@@ -470,6 +546,17 @@ View Gallery(Appearance appearance) {
   const auto menu = UseMenu();
   const auto popup_target = UseViewHandle();
   const auto menu_target = UseViewHandle();
+  const auto show = [&](View content) -> View {
+    return Column {
+      GalleryHeader(wide, family, page, appearance.dark),
+      ScrollView {
+        Column{std::move(content)}.With(Padding(EdgeInsets::Symmetric(wide ? 48.0F : 20.0F, 24.0F)), stretch),
+      }.FillViewport().With(Grow(), ScrollBar()).Key(static_cast<std::size_t>(page)),
+    }.With(stretch, SafeAreaPadding{}, Background(theme.colors.background));
+  };
+  if (page == 0) return show(Studio(wide, appearance, family, inscription, value, seal, page));
+  if (page == 2) return show(MoreControls(wide, family));
+  if (page == 4) return show(IconGallery(wide, family));
   const auto save = [draft, saved, toast] {
     saved = draft->text;
     toast.Show(labels::saved);
@@ -575,6 +662,8 @@ View Gallery(Appearance appearance) {
     ),
   }.With(Spacing(24.0F), stretch);
 
+  if (page == 1) return show(std::move(basics));
+
   const auto title = draft->text.empty() ? UseString(labels::empty) : draft->text;
   auto dialogs = Column {
     Text(labels::modal_copy),
@@ -635,18 +724,7 @@ View Gallery(Appearance appearance) {
          Section(labels::current, family, Text(title).LineHeight(LineHeight::Multiple(1.6F)).With(ink::BrushUnderline{}))),
   }.With(Spacing(28.0F), stretch);
 
-  View content;
-  if (page == 0) content = Studio(wide, appearance, family, inscription, value, seal, page);
-  else if (page == 1) content = std::move(basics);
-  else if (page == 2) content = MoreControls(wide, family);
-  else if (page == 3) content = std::move(layers);
-  else content = IconGallery(wide, family);
-  return Column {
-    GalleryHeader(wide, family, page, appearance.dark),
-    ScrollView {
-      Column{std::move(content)}.With(Padding(EdgeInsets::Symmetric(wide ? 48.0F : 20.0F, 24.0F)), stretch),
-    }.FillViewport().With(Grow(), ScrollBar()).Key(static_cast<std::size_t>(page)),
-  }.With(stretch, SafeAreaPadding{}, Background(theme.colors.background));
+  return show(std::move(layers));
 }
 
 } // namespace

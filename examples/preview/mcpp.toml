@@ -13,7 +13,7 @@ resources = "resources"
 icon = "platform/windows/app.ico"
 
 [dependencies]
-huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "04772170e202ecf8aa80b0550edc850df242a36d" }
+huxerui.huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", rev = "7be80e975e3318e239bf64181d638c5c46a591ff" }
 Ink = { path = "../.." }
 
 # `app` is a program on the desktop and the Web and the application's shared library on Android.
